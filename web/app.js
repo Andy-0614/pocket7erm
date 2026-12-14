@@ -68,6 +68,8 @@ const I18N = {
 		err_save_failed: "存到設定檔失敗",
 		err_autostart_failed: "設定開機啟動失敗",
 		err_bad_language: "不支援的語言",
+		err_windows_other_user: "Windows 不能開其他帳號的終端機。請用該帳號登入 Windows 後再執行 pocket7erm",
+		err_too_many_shells: "同時開的終端機太多了，請先關掉幾個",
 		err_generic: "發生錯誤：{code}",
 	},
 	en: {
@@ -132,6 +134,8 @@ const I18N = {
 		err_save_failed: "Could not save the config file",
 		err_autostart_failed: "Could not change start at login",
 		err_bad_language: "Unsupported language",
+		err_windows_other_user: "Windows cannot open a terminal for another account. Sign in to Windows as that account and run pocket7erm there",
+		err_too_many_shells: "Too many terminals are open. Close a few first",
 		err_generic: "Something went wrong: {code}",
 	},
 };

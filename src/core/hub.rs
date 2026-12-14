@@ -66,6 +66,9 @@ impl Shared {
 	}
 }
 
+/// Most shells alive at once. 同時活著的 shell 上限。
+const MAX_SHELLS: usize = 16;
+
 /// All shells, found by user name.
 /// 所有 shell，用使用者名稱找。
 pub struct Hub {
@@ -101,6 +104,12 @@ impl Hub {
 			&& !existing.is_ended()
 		{
 			return Ok(Arc::clone(existing));
+		}
+		// One shell per user name, so this only matters with a very long user list. Count the live ones.
+		// 每個使用者名稱一個 shell，所以只有使用者清單很長時才會碰到。算還活著的。
+		let live = shells.values().filter(|shell| !shell.is_ended()).count();
+		if live >= MAX_SHELLS {
+			return Err("too_many_shells".to_string());
 		}
 		let (session, output) = Session::spawn(launch, cols.clamp(1, 500), rows.clamp(1, 500))?;
 		let (sender, _) = broadcast::channel::<Vec<u8>>(256);

@@ -24,9 +24,6 @@ enum Inner {
 		writer: Box<dyn Write + Send>,
 		child: Box<dyn Child + Send + Sync>,
 	},
-	/// Windows 上切換成別的使用者：先問密碼，再以那個帳號的身分跑 shell
-	#[cfg(windows)]
-	Login(crate::core::login_session::LoginSession),
 }
 
 impl Session {
@@ -36,23 +33,6 @@ impl Session {
 		cols: u16,
 		rows: u16,
 	) -> Result<(Session, mpsc::Receiver<Vec<u8>>), String> {
-		#[cfg(windows)]
-		if let Some(user) = &launch.login_as {
-			let mut command_line: String = format!("\"{}\"", launch.program);
-			for argument in &launch.args {
-				command_line.push(' ');
-				command_line.push_str(argument);
-			}
-			let cwd: Option<String> = launch.cwd.as_ref().map(|dir| dir.display().to_string());
-			let (login, output) =
-				crate::core::login_session::LoginSession::start(user, &command_line, cwd);
-			return Ok((
-				Session {
-					inner: Inner::Login(login),
-				},
-				output,
-			));
-		}
 		let pty_system = native_pty_system();
 		let size = PtySize {
 			rows,
@@ -127,11 +107,6 @@ impl Session {
 				writer.write_all(data)?;
 				writer.flush()
 			}
-			#[cfg(windows)]
-			Inner::Login(login) => {
-				login.write_input(data);
-				Ok(())
-			}
 		}
 	}
 
@@ -145,11 +120,6 @@ impl Session {
 		};
 		match &self.inner {
 			Inner::Pty { master, .. } => master.resize(size).map_err(|error| error.to_string()),
-			#[cfg(windows)]
-			Inner::Login(login) => {
-				login.resize();
-				Ok(())
-			}
 		}
 	}
 }
@@ -160,8 +130,6 @@ impl Drop for Session {
 			Inner::Pty { child, .. } => {
 				let _ = child.kill();
 			}
-			#[cfg(windows)]
-			Inner::Login(_) => {}
 		}
 	}
 }
@@ -172,8 +140,6 @@ pub struct Launch {
 	pub program: String,
 	pub args: Vec<String>,
 	pub cwd: Option<PathBuf>,
-	/// Windows 切換成別的使用者時填帳號：會先問密碼，用那個帳號的身分執行
-	pub login_as: Option<String>,
 	/// Extra environment variables for the shell (bash and zsh history). 給 shell 的額外環境變數（bash、zsh 的指令紀錄）。
 	pub env: Vec<(String, String)>,
 }
@@ -185,7 +151,6 @@ impl Launch {
 			program: shell.to_string(),
 			args: cwd_report_args(shell),
 			cwd: home_dir(),
-			login_as: None,
 			env: Vec::new(),
 		}
 	}
@@ -193,14 +158,12 @@ impl Launch {
 	/// Remember typed commands in these files (PowerShell, bash, zsh). None means remember nothing.
 	/// 把下過的指令記進這些檔案（PowerShell、bash、zsh）。None 代表什麼都不記。
 	pub fn with_history(mut self, files: Option<&HistoryFiles>) -> Launch {
-		if self.login_as.is_none() {
-			let args = cwd_report_args_with(&self.program, files);
-			if !args.is_empty() {
-				self.args = args;
-			}
-			if self.program != "su" {
-				self.env = unix_history_env(&self.program, files);
-			}
+		let args = cwd_report_args_with(&self.program, files);
+		if !args.is_empty() {
+			self.args = args;
+		}
+		if self.program != "su" {
+			self.env = unix_history_env(&self.program, files);
 		}
 		self
 	}
@@ -322,33 +285,24 @@ fn cwd_report_env(shell: &str) -> Option<(&'static str, &'static str)> {
 	None
 }
 
-/// 依「選中的使用者」決定終端機怎麼開。
-/// - 就是目前登入的帳號：直接開 shell。
-/// - macOS 與 Linux 的其他帳號：用 `su - 帳號`，密碼在終端機裡輸入，開出來就是那個帳號的 shell。
-/// - Windows 的其他帳號：終端機先問密碼，用 CreateProcessWithLogonW 以那個帳號登入，
-///   之後是那個帳號的 Windows PowerShell（走管線，不是 PTY，所以不能跑全螢幕程式）。
-pub fn launch_for(shell: &str, target: &str, current: &str, windows: bool) -> Launch {
+/// Which terminal to open for the selected user: this account gets a plain shell, other accounts on
+/// macOS and Linux go through `su -` in a real terminal (so vim and nano work), and other Windows
+/// accounts are not supported because Windows has no way to attach another account's shell to a real terminal.
+/// 依「選中的使用者」決定終端機怎麼開：目前帳號直接開；macOS 與 Linux 的其他帳號在真終端機裡用 `su -`（vim、nano 都能用）；
+/// Windows 的其他帳號不支援，因為 Windows 沒辦法把別的帳號的 shell 接上真終端機。回傳 `windows_other_user`。
+pub fn launch_for(shell: &str, target: &str, current: &str, windows: bool) -> Result<Launch, String> {
 	if target.eq_ignore_ascii_case(current) || target.is_empty() {
-		return Launch::plain(shell);
+		return Ok(Launch::plain(shell));
 	}
-	if !windows {
-		return Launch {
-			program: "su".to_string(),
-			args: vec!["-".to_string(), target.to_string()],
-			cwd: None,
-			login_as: None,
-			env: Vec::new(),
-		};
+	if windows {
+		return Err("windows_other_user".to_string());
 	}
-	// 其他使用者的 PATH 與商店別名不一定找得到 pwsh，改用系統內建的 Windows PowerShell 完整路徑
-	let root: String = env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_string());
-	Launch {
-		program: format!("{root}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"),
-		args: vec!["-NoLogo".to_string(), "-NoProfile".to_string()],
-		cwd: Some(PathBuf::from(format!("C:\\Users\\{target}"))),
-		login_as: Some(target.to_string()),
+	Ok(Launch {
+		program: "su".to_string(),
+		args: vec!["-".to_string(), target.to_string()],
+		cwd: None,
 		env: Vec::new(),
-	}
+	})
 }
 
 /// 選 shell：設定檔有指定就用指定的，否則依系統挑預設。
@@ -408,23 +362,21 @@ mod tests {
 
 	#[test]
 	fn same_user_opens_plain_shell() {
-		let launch = launch_for("bash", "Andy", "andy", false);
+		let launch = launch_for("bash", "Andy", "andy", false).unwrap();
 		assert_eq!(launch.program, "bash");
 		assert!(launch.args.is_empty());
 	}
 
 	#[test]
 	fn other_user_on_unix_uses_su() {
-		let launch = launch_for("bash", "root", "andy", false);
+		let launch = launch_for("bash", "root", "andy", false).unwrap();
 		assert_eq!(launch.program, "su");
 		assert_eq!(launch.args, vec!["-", "root"]);
 	}
 
 	#[test]
-	fn other_user_on_windows_logs_in_with_password() {
-		let launch = launch_for("pwsh", "bob", "andy", true);
-		assert_eq!(launch.login_as.as_deref(), Some("bob"));
-		assert!(launch.program.to_lowercase().ends_with("powershell.exe"));
+	fn other_user_on_windows_is_refused() {
+		assert_eq!(launch_for("pwsh", "bob", "andy", true), Err("windows_other_user".to_string()));
 	}
 
 	#[test]
@@ -505,6 +457,34 @@ mod tests {
 			false
 		})
 		.await;
+		assert_eq!(found, Ok(true), "output was: {}", String::from_utf8_lossy(&collected));
+	}
+
+	/// A full-screen program (vim) must get the alternate screen, which only a real terminal gives.
+	/// 全螢幕程式（vim）要拿到替代畫面，只有真終端機才給得出來。
+	#[tokio::test]
+	async fn full_screen_program_gets_the_alternate_screen() {
+		if find_in_path("vim").is_none() {
+			return;
+		}
+		let launch = Launch::plain(&pick_shell(""));
+		let (mut session, mut output) = Session::spawn(&launch, 100, 30).unwrap();
+		session.write_input(b"vim -u NONE\r\n").unwrap();
+		let mut collected: Vec<u8> = Vec::new();
+		let found = timeout(Duration::from_secs(25), async {
+			while let Some(chunk) = output.recv().await {
+				if chunk.windows(4).any(|part| part == b"\x1b[6n") {
+					session.write_input(b"\x1b[1;1R").unwrap();
+				}
+				collected.extend_from_slice(&chunk);
+				if collected.windows(8).any(|part| part == b"\x1b[?1049h") {
+					return true;
+				}
+			}
+			false
+		})
+		.await;
+		let _ = session.write_input(b"\x1b:q!\r");
 		assert_eq!(found, Ok(true), "output was: {}", String::from_utf8_lossy(&collected));
 	}
 

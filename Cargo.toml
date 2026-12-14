@@ -64,6 +64,3 @@ strip = true
 # 出錯直接結束，不展開堆疊，再縮小一些
 panic = "abort"
 
-# Windows 上用帳號密碼啟動別的使用者的 shell（CreateProcessWithLogonW）
-[target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Threading", "Win32_System_Pipes"] }
