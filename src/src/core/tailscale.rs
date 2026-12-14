@@ -206,6 +206,36 @@ pub fn parse_state(json: &str) -> String {
 		.unwrap_or_default()
 }
 
+/// Start the Tailscale tray app. On Windows the background service stays in `NoState` until this app runs,
+/// and it is gone after the user closes it. A second copy exits by itself, so calling it twice is safe.
+/// 啟動 Tailscale 的系統匣程式。Windows 上它沒在跑時，背景服務會一直停在 `NoState`；使用者關掉它就會這樣。
+/// 重複啟動時第二份會自己結束，所以多叫一次也安全。
+pub fn launch_tray_app(cli: &std::path::Path) {
+	let mut command: Command;
+	if cfg!(windows) {
+		let Some(folder) = cli.parent() else {
+			return;
+		};
+		command = Command::new(folder.join("tailscale-ipn.exe"));
+		#[cfg(windows)]
+		{
+			use std::os::windows::process::CommandExt;
+			command.creation_flags(0x0800_0000);
+		}
+	} else if cfg!(target_os = "macos") {
+		command = Command::new("open");
+		command.args(["-a", "Tailscale"]);
+	} else {
+		// Linux: tailscaled runs on its own. Linux 的 tailscaled 自己會跑
+		return;
+	}
+	let _ = command
+		.stdin(Stdio::null())
+		.stdout(Stdio::null())
+		.stderr(Stdio::null())
+		.spawn();
+}
+
 /// Wait until Tailscale reports `Running`, up to `seconds`. True when it got there.
 /// 等 Tailscale 回報 `Running`，最多等 `seconds` 秒。成功回傳 true。
 pub fn wait_running(cli: &PathBuf, seconds: u64) -> bool {

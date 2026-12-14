@@ -420,8 +420,9 @@ fn remote_start(ctx: &AppCtx) -> Result<(), String> {
 			crate::tailscale::up(&cli)?;
 			started_tailscale = true;
 		}
-		// Still starting: wait instead of calling it "not running". 還在啟動：等，不要說成「沒在執行」
-		Plan::Wait => {}
+		// Stuck starting usually means the tray app was closed: start it, then wait.
+		// 一直在啟動，通常是系統匣程式被關掉了：幫忙啟動，再等。
+		Plan::Wait => crate::tailscale::launch_tray_app(&cli),
 	}
 	if !crate::tailscale::wait_running(&cli, 15) {
 		if started_tailscale {
