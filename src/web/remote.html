@@ -22,6 +22,16 @@
 		.keys-row button { flex: 1; min-height: 44px; font: 15px "Annotation Mono", "jf-openhuninn", monospace; color: #f4e9ee; background: #2f2738; border: 1px solid #4a3f55; border-radius: 12px; }
 		.keys-row button:active { transform: scale(0.94); }
 		.keys-row button[aria-pressed="true"] { color: #b5ead7; border-color: #b5ead7; }
+		/* Loading cover: blocks touches until the shell finished repainting. 載入遮罩：shell 重畫完之前擋住觸控。 */
+		#loading { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: rgba(29, 24, 36, 0.92); color: #f4e9ee; font: 15px "jf-openhuninn", sans-serif; }
+		#loading[hidden] { display: none; }
+		.dots { display: flex; gap: 10px; }
+		.dots i { width: 14px; height: 14px; border-radius: 50%; animation: hop 0.9s ease-in-out infinite; }
+		.dots i:nth-child(1) { background: #ffb3c6; }
+		.dots i:nth-child(2) { background: #b5ead7; animation-delay: 0.15s; }
+		.dots i:nth-child(3) { background: #ffd8a8; animation-delay: 0.3s; }
+		@keyframes hop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-14px); } }
+		@media (prefers-reduced-motion: reduce) { .dots i { animation: none; } }
 		#bar { position: fixed; right: 8px; top: 6px; font: 12px "jf-openhuninn", sans-serif; color: #b9a8c2; }
 	</style>
 </head>
@@ -29,6 +39,7 @@
 	<div id="term"></div>
 	<div id="keys"></div>
 	<div id="bar" role="status"></div>
+	<div id="loading" role="status" aria-live="polite"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><span id="loading-text"></span></div>
 	<script src="/xterm.js"></script>
 	<script src="/addon-fit.js"></script>
 	<script src="/term_extras.js"></script>

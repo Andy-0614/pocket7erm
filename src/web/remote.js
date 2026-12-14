@@ -5,8 +5,8 @@
 
 // Two languages only. 只有兩種語系。
 const TEXT = navigator.language.toLowerCase().startsWith("zh")
-	? { live: "已連線", ended: "shell 已結束", lost: "連線中斷，重新整理可重連" }
-	: { live: "connected", ended: "shell ended", lost: "disconnected, reload to reconnect" };
+	? { loading: "連線中，同步畫面…", live: "已連線", ended: "shell 已結束", lost: "連線中斷，重新整理可重連" }
+	: { loading: "Connecting, syncing the screen…", live: "connected", ended: "shell ended", lost: "disconnected, reload to reconnect" };
 
 const bar = document.getElementById("bar");
 const term = new Terminal({
@@ -24,6 +24,27 @@ term.open(document.getElementById("term"));
 // 只用 wss：頁面本身就是 Tailscale 提供的 https。
 const socket = new WebSocket(`wss://${location.host}/ws`);
 socket.binaryType = "arraybuffer";
+
+// Loading cover: keys are ignored until the shell finished repainting (no output for a moment),
+// or after 6 seconds at most, so it can never get stuck.
+// 載入遮罩：shell 重畫完（一小段時間沒有新輸出）之前忽略按鍵，最久 6 秒，不會卡死。
+const cover = document.getElementById("loading");
+document.getElementById("loading-text").textContent = TEXT.loading;
+let loading = true;
+let quietTimer = 0;
+function finishLoading() {
+	loading = false;
+	cover.hidden = true;
+	clearTimeout(quietTimer);
+	term.focus();
+}
+function waitQuiet() {
+	if (loading) {
+		clearTimeout(quietTimer);
+		quietTimer = setTimeout(finishLoading, 400);
+	}
+}
+setTimeout(finishLoading, 6000);
 
 // Tell the shell the size only when it really changed, and only after it settled.
 // Each resize makes the shell repaint its prompt line, which wipes what you were typing.
@@ -71,7 +92,7 @@ socket.addEventListener("open", () => {
 	fit.fit();
 	pushSize();
 	ping();
-	term.focus();
+	waitQuiet();
 });
 socket.addEventListener("message", (event) => {
 	if (typeof event.data === "string") {
@@ -83,9 +104,11 @@ socket.addEventListener("message", (event) => {
 		}
 		// "x" = the shell ended. "x" 代表 shell 結束
 		bar.textContent = TEXT.ended;
+		finishLoading();
 		return;
 	}
 	const bytes = new Uint8Array(event.data);
+	waitQuiet();
 	if (firstFrame) {
 		// The first frame is the saved history. A very short one is a brand new shell, which really
 		// is waiting for the terminal to answer its startup question, so it is not muted.
@@ -101,6 +124,7 @@ socket.addEventListener("message", (event) => {
 });
 socket.addEventListener("close", () => {
 	bar.textContent = TEXT.lost;
+	finishLoading();
 });
 // Shared with the desktop window: key row (Esc, Ctrl, Alt, Fn, arrows) and pinch to change font size.
 // 與桌面視窗共用：功能鍵列（Esc、Ctrl、Alt、Fn、方向鍵）與雙指縮放字體。
@@ -108,11 +132,13 @@ TermExtras.attach({
 	term: term,
 	fit: fit,
 	send: (keys) => {
-		if (socket.readyState === WebSocket.OPEN) {
+		// Terminal answers (startup question of a new shell) must pass even while loading.
+		// 終端機的回答（新 shell 啟動時的詢問）載入中也要放行。
+		if ((!loading || AUTO_REPLY.test(keys)) && socket.readyState === WebSocket.OPEN) {
 			socket.send(`i${keys}`);
 		}
 	},
-	ignoreInput: (data) => replaying && AUTO_REPLY.test(data),
+	ignoreInput: (data) => (loading && !AUTO_REPLY.test(data)) || (replaying && AUTO_REPLY.test(data)),
 	keysEl: document.getElementById("keys"),
 	element: document.getElementById("term"),
 });
