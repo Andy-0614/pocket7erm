@@ -19,6 +19,13 @@ Safety:
 - Only the Tailscale account that owns this PC can connect. Everything runs over HTTPS.
 - Anyone who gets in can run any command on this PC. Never sign in to Tailscale with an account you share.
 
+Does Tailscale on the phone affect my other apps?
+
+- Normal internet traffic from other apps goes straight out as before. Only traffic to your own devices goes through Tailscale, unless you pick an **exit node**. Do not pick one.
+- A phone allows only one VPN at a time. If you use another VPN app, it and Tailscale cannot be on together. Turn one off.
+- The link works because Tailscale gives your phone a name server for `*.ts.net` names. Keep **Use Tailscale DNS settings** on, or the link will not open.
+- Simplest habit: turn Tailscale on in the phone app only when you use pocket7erm, and off afterwards.
+
 ## 繁體中文
 
 用手機對電腦的 PowerShell 下指令，像簡易版 SSH。電腦與手機都要裝 Tailscale，並登入同一個帳號。
@@ -35,3 +42,10 @@ Safety:
 - 每次啟動程式，遠端都是關閉的。需要時才打開。
 - 只有擁有這台電腦的 Tailscale 帳號能連，全程走 HTTPS。
 - 連進來的人能在這台電腦執行任何指令。不要用共用的帳號登入 Tailscale。
+
+手機開 Tailscale 會影響其他 App 嗎？
+
+- 其他 App 的一般上網流量照舊直接出去。只有連到你自己裝置的流量才走 Tailscale，除非你選了**出口節點（exit node）**。請不要選。
+- 手機同一時間只能開一個 VPN。如果你另外用別的 VPN App，它和 Tailscale 不能同時開，要關掉其中一個。
+- 連結能開，是因為 Tailscale 替手機提供 `*.ts.net` 名稱的解析。請讓**使用 Tailscale DNS 設定**保持開啟，否則連結打不開。
+- 最簡單的習慣：只在要用 pocket7erm 時才在手機的 Tailscale App 開啟，用完關掉。
