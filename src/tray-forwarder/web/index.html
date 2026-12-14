@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<!-- html5 + 原生 js + xterm.js 6 + PWA (查證 2026-12) -->
+<html lang="zh-TW">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+	<meta name="theme-color" content="#1a1b26">
+	<title data-i18n="app_title">Tray Forwarder</title>
+	<link rel="manifest" href="/manifest.webmanifest">
+	<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+	<link rel="apple-touch-icon" href="/icons/icon-192.png">
+	<link rel="stylesheet" href="/vendor/xterm.css">
+	<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+	<div id="offline" class="banner" hidden data-i18n="offline">Offline</div>
+
+	<header class="top">
+		<h1 data-i18n="app_title">Tray Forwarder</h1>
+		<label class="lang">
+			<span class="sr-only" data-i18n="language">Language</span>
+			<select id="lang-select">
+				<option value="zh-tw">繁體中文</option>
+				<option value="en">English</option>
+			</select>
+		</label>
+	</header>
+
+	<main>
+		<section class="power">
+			<button id="toggle" class="power-button" type="button" aria-pressed="false">
+				<svg viewBox="0 0 24 24" width="56" height="56" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>
+				<span id="toggle-label" data-i18n="state_off">Off</span>
+			</button>
+			<p id="target" class="muted"></p>
+		</section>
+
+		<section>
+			<h2 data-i18n="users">Users</h2>
+			<div id="users" class="users" role="group"></div>
+		</section>
+
+		<section id="terminal-section" hidden>
+			<h2 data-i18n="terminal">Terminal</h2>
+			<button id="terminal-open" class="action" type="button">
+				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
+				<span data-i18n="terminal_open">Open terminal</span>
+			</button>
+			<div id="terminal-wrap" hidden>
+				<div id="terminal"></div>
+				<div class="keys" id="keys">
+					<button type="button" data-seq="&#27;">Esc</button>
+					<button type="button" data-seq="&#9;">Tab</button>
+					<button type="button" data-seq="&#3;">Ctrl+C</button>
+					<button type="button" data-seq="&#27;[A" aria-label="Up"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg></button>
+					<button type="button" data-seq="&#27;[B" aria-label="Down"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+					<button type="button" data-seq="&#27;[D" aria-label="Left"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+					<button type="button" data-seq="&#27;[C" aria-label="Right"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+					<button type="button" id="terminal-close" class="danger" data-i18n="terminal_close">Close</button>
+				</div>
+			</div>
+		</section>
+
+		<p id="message" class="message" role="status" aria-live="polite"></p>
+	</main>
+
+	<script src="/vendor/xterm.js"></script>
+	<script src="/vendor/addon-fit.js"></script>
+	<script src="/app.js"></script>
+</body>
+</html>
