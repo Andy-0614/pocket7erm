@@ -1,6 +1,6 @@
 # pocket7erm
 
-![pocket7erm: your PC's shell, in your pocket / 口袋裡的電腦 shell](docs/images/social_preview.png)
+![pocket7erm: your PC's shell, in your pocket](docs/images/social_preview.png)
 
 [English](#english) · [繁體中文](#繁體中文)
 
