@@ -411,9 +411,23 @@ fn remote_start(ctx: &AppCtx) -> Result<(), String> {
 	let cli = crate::tailscale::find_cli().ok_or_else(|| "tailscale_missing".to_string())?;
 	// Start Tailscale if it is off, and remember it so we only turn off what we turned on.
 	// Tailscale 沒開就幫忙開，並記住，之後只關自己開的。
-	let started_tailscale: bool = crate::tailscale::backend_state(&cli) != "Running";
-	if started_tailscale {
-		crate::tailscale::up(&cli)?;
+	use crate::tailscale::{Plan, plan_for};
+	let mut started_tailscale: bool = false;
+	match plan_for(&crate::tailscale::backend_state(&cli)) {
+		Plan::Ready => {}
+		Plan::NeedsLogin => return Err("tailscale_needs_login".to_string()),
+		Plan::TurnOn => {
+			crate::tailscale::up(&cli)?;
+			started_tailscale = true;
+		}
+		// Still starting: wait instead of calling it "not running". 還在啟動：等，不要說成「沒在執行」
+		Plan::Wait => {}
+	}
+	if !crate::tailscale::wait_running(&cli, 15) {
+		if started_tailscale {
+			let _ = crate::tailscale::down(&cli);
+		}
+		return Err("tailscale_starting".to_string());
 	}
 	let identity = crate::tailscale::identity(&cli)?;
 	let owner = crate::remote_auth::hash_owner(&identity.login)?;

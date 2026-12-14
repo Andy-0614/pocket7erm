@@ -206,6 +206,44 @@ pub fn parse_state(json: &str) -> String {
 		.unwrap_or_default()
 }
 
+/// Wait until Tailscale reports `Running`, up to `seconds`. True when it got there.
+/// 等 Tailscale 回報 `Running`，最多等 `seconds` 秒。成功回傳 true。
+pub fn wait_running(cli: &PathBuf, seconds: u64) -> bool {
+	let deadline = Instant::now() + Duration::from_secs(seconds);
+	loop {
+		if backend_state(cli) == "Running" {
+			return true;
+		}
+		if Instant::now() >= deadline {
+			return false;
+		}
+		thread::sleep(Duration::from_millis(500));
+	}
+}
+
+/// What `remote_start` should do for a backend state.
+/// 依後端狀態，`remote_start` 該做什麼。
+#[derive(Debug, PartialEq, Eq)]
+pub enum Plan {
+	/// Already running. 已在執行
+	Ready,
+	/// Stopped: turn it on ourselves. 已停止：我們幫忙開
+	TurnOn,
+	/// Signed out: the user must sign in. 已登出：要使用者登入
+	NeedsLogin,
+	/// Still starting (NoState, Starting, unknown): wait a little. 還在啟動：等一下
+	Wait,
+}
+
+pub fn plan_for(state: &str) -> Plan {
+	match state {
+		"Running" => Plan::Ready,
+		"Stopped" => Plan::TurnOn,
+		"NeedsLogin" | "NeedsMachineAuth" => Plan::NeedsLogin,
+		_ => Plan::Wait,
+	}
+}
+
 /// Turn Tailscale on. Waits up to 20 s. If the account is signed out this fails with `tailscale_needs_login`.
 /// 開啟 Tailscale，最多等 20 秒。帳號已登出時回傳 `tailscale_needs_login`。
 pub fn up(cli: &PathBuf) -> Result<(), String> {
@@ -284,6 +322,15 @@ mod tests {
 			Some("https://login.tailscale.com/f/serve?node=abc".to_string())
 		);
 		assert_eq!(enable_url("visit https://evil.example/x"), None);
+	}
+
+	#[test]
+	fn each_state_has_a_plan() {
+		assert_eq!(plan_for("Running"), Plan::Ready);
+		assert_eq!(plan_for("Stopped"), Plan::TurnOn);
+		assert_eq!(plan_for("NeedsLogin"), Plan::NeedsLogin);
+		assert_eq!(plan_for("NoState"), Plan::Wait);
+		assert_eq!(plan_for(""), Plan::Wait);
 	}
 
 	#[test]
