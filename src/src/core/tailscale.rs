@@ -2,8 +2,11 @@
 // Talk to the local Tailscale CLI: find it, read who owns this PC, turn HTTPS serving on or off.
 // 呼叫本機的 Tailscale CLI：找到它、讀出這台電腦的擁有者、開關 HTTPS 轉送。
 
+use std::io::Read;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
@@ -37,20 +40,67 @@ pub fn find_cli() -> Option<PathBuf> {
 	candidates.into_iter().find(|path| path.is_file())
 }
 
+/// How long any Tailscale command may run before we kill it. Some commands wait for a human.
+/// Tailscale 指令最多跑多久，超過就砍掉。有些指令會停下來等人操作。
+const COMMAND_TIMEOUT: Duration = Duration::from_secs(25);
+
+fn read_all(pipe: Option<impl Read + Send + 'static>) -> thread::JoinHandle<String> {
+	thread::spawn(move || {
+		let mut text = String::new();
+		if let Some(mut pipe) = pipe {
+			let _ = pipe.read_to_string(&mut text);
+		}
+		text
+	})
+}
+
+/// Run the CLI and return stdout + stderr. Killed after COMMAND_TIMEOUT: error `tailscale_timeout`.
+/// 執行 CLI，回傳 stdout 加 stderr。超過逾時就砍掉，錯誤為 `tailscale_timeout`。
 fn run(cli: &PathBuf, args: &[&str]) -> Result<String, String> {
+	run_for(cli, args, COMMAND_TIMEOUT)
+}
+
+/// Same as `run` with your own time limit. 同 `run`，但自訂逾時。
+fn run_for(cli: &PathBuf, args: &[&str], limit: Duration) -> Result<String, String> {
 	let mut command = Command::new(cli);
-	command.args(args);
+	command
+		.args(args)
+		.stdin(Stdio::null())
+		.stdout(Stdio::piped())
+		.stderr(Stdio::piped());
 	#[cfg(windows)]
 	{
 		use std::os::windows::process::CommandExt;
 		// No black console window. 不要跳出黑色視窗
 		command.creation_flags(0x0800_0000);
 	}
-	let output = command.output().map_err(|error| error.to_string())?;
-	if !output.status.success() {
-		return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+	let mut child = command.spawn().map_err(|error| error.to_string())?;
+	let out = read_all(child.stdout.take());
+	let err = read_all(child.stderr.take());
+	let deadline = Instant::now() + limit;
+	let status = loop {
+		match child.try_wait().map_err(|error| error.to_string())? {
+			Some(status) => break Some(status),
+			None if Instant::now() >= deadline => {
+				let _ = child.kill();
+				let _ = child.wait();
+				break None;
+			}
+			None => thread::sleep(Duration::from_millis(100)),
+		}
+	};
+	let stdout = out.join().unwrap_or_default();
+	let mut text = stdout.clone();
+	text.push_str(&err.join().unwrap_or_default());
+	match status {
+		// Success returns stdout only, so `status --json` stays valid JSON.
+		// 成功只回傳 stdout，`status --json` 才不會混進其他文字。
+		Some(status) if status.success() => Ok(stdout),
+		Some(_) => Err(text.trim().to_string()),
+		// A timed-out command may still have said why, e.g. the "enable Serve" page.
+		// 逾時的指令可能已經說明原因，例如「請啟用 Serve」的網址。
+		None => Err(format!("tailscale_timeout\n{text}")),
 	}
-	Ok(String::from_utf8_lossy(&output.stdout).to_string())
 }
 
 /// The only page we ever open for installing. A fixed constant, never user input.
@@ -90,10 +140,16 @@ pub fn install_with_winget() -> Result<(), String> {
 /// Open the official download page in the default browser. No shell involved.
 /// 用預設瀏覽器開官方下載頁，不經過 shell。
 pub fn open_download_page() {
+	open_url(DOWNLOAD_URL);
+}
+
+/// Open one URL in the default browser. Callers pass only Tailscale links, never user input.
+/// 用預設瀏覽器開一個網址。呼叫端只傳 Tailscale 的網址，不傳使用者輸入。
+fn open_url(url: &str) {
 	let mut command: Command;
 	if cfg!(windows) {
 		command = Command::new("rundll32.exe");
-		command.arg("url.dll,FileProtocolHandler").arg(DOWNLOAD_URL);
+		command.arg("url.dll,FileProtocolHandler").arg(url);
 		#[cfg(windows)]
 		{
 			use std::os::windows::process::CommandExt;
@@ -175,7 +231,29 @@ pub fn identity(cli: &PathBuf) -> Result<Identity, String> {
 pub fn serve_on(cli: &PathBuf, port: u16) -> Result<(), String> {
 	let https = format!("--https={HTTPS_PORT}");
 	let target = format!("http://127.0.0.1:{port}");
-	run(cli, &["serve", "--bg", &https, &target]).map(|_| ())
+	match run_for(cli, &["serve", "--bg", &https, &target], Duration::from_secs(8)) {
+		Ok(_) => Ok(()),
+		Err(text) => {
+			// The tailnet has not enabled Serve/HTTPS yet: Tailscale prints a page to enable it, then waits.
+			// tailnet 還沒啟用 Serve/HTTPS：Tailscale 會印出啟用網址然後等待。
+			if let Some(url) = enable_url(&text) {
+				open_url(&url);
+				return Err("tailscale_serve_disabled".to_string());
+			}
+			if text.starts_with("tailscale_timeout") {
+				return Err("tailscale_timeout".to_string());
+			}
+			Err("tailscale_serve_failed".to_string())
+		}
+	}
+}
+
+/// Find the enable-Serve page in the CLI output. Only an https://login.tailscale.com/ link is accepted.
+/// 在 CLI 輸出裡找啟用 Serve 的網址，只接受 https://login.tailscale.com/ 開頭。
+pub fn enable_url(text: &str) -> Option<String> {
+	text.split_whitespace()
+		.find(|word| word.starts_with("https://login.tailscale.com/"))
+		.map(str::to_string)
 }
 
 /// Stop the HTTPS serve.
@@ -196,6 +274,16 @@ mod tests {
 		let identity = parse_status(json).expect("parse");
 		assert_eq!(identity.dns_name, "pc.tail1234.ts.net");
 		assert_eq!(identity.login, "alice@example.com");
+	}
+
+	#[test]
+	fn enable_url_only_accepts_tailscale_login_links() {
+		let text = "Serve is not enabled.\nTo enable, visit:\n\n\thttps://login.tailscale.com/f/serve?node=abc\n";
+		assert_eq!(
+			enable_url(text),
+			Some("https://login.tailscale.com/f/serve?node=abc".to_string())
+		);
+		assert_eq!(enable_url("visit https://evil.example/x"), None);
 	}
 
 	#[test]

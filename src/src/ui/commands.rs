@@ -387,14 +387,21 @@ pub fn remote_status(ctx: State<'_, AppCtx>) -> RemoteView {
 
 /// Turn the remote page on or off. Errors are stable codes the window translates.
 /// 開關遠端頁面。錯誤是固定代碼，由視窗翻成對應語系。
+/// Runs on a background thread: Tailscale commands can take many seconds and must never freeze the window.
+/// 放在背景執行緒：Tailscale 指令可能要好幾秒，不能讓視窗卡住。
 #[tauri::command]
-pub fn remote_set(ctx: State<'_, AppCtx>, enabled: bool) -> Result<RemoteView, String> {
-	if enabled {
-		remote_start(&ctx)?;
-	} else {
-		remote_stop(&ctx);
-	}
-	Ok(remote_status(ctx))
+pub async fn remote_set(app: AppHandle, enabled: bool) -> Result<RemoteView, String> {
+	tauri::async_runtime::spawn_blocking(move || {
+		let ctx = app.state::<AppCtx>();
+		if enabled {
+			remote_start(&ctx)?;
+		} else {
+			remote_stop(&ctx);
+		}
+		Ok(remote_status(ctx))
+	})
+	.await
+	.map_err(|error| error.to_string())?
 }
 
 fn remote_start(ctx: &AppCtx) -> Result<(), String> {

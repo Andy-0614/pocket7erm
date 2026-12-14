@@ -42,6 +42,10 @@ const I18N = {
 		err_tailscale_missing: "找不到 Tailscale，請先安裝並登入：tailscale.com/download",
 		err_tailscale_not_running: "Tailscale 沒有在執行，請先登入",
 		err_tailscale_needs_login: "Tailscale 還沒登入，請先用 Google 登入",
+		err_tailscale_serve_disabled: "已開啟網頁，請在那裡按啟用（只需一次），再按遠端開關",
+		err_tailscale_timeout: "Tailscale 沒有回應，請確認它已登入後再試",
+		err_tailscale_serve_failed: "Tailscale 轉送設定失敗",
+		turning_on: "開啟中…",
 		err_tailscale_no_identity: "讀不到 Tailscale 帳號",
 		err_unknown_user: "找不到這個使用者",
 		err_bad_name: "名字要 1 到 32 個字，不能有控制字元",
@@ -91,6 +95,10 @@ const I18N = {
 		err_tailscale_missing: "Tailscale not found. Install it and sign in: tailscale.com/download",
 		err_tailscale_not_running: "Tailscale is not running. Sign in first",
 		err_tailscale_needs_login: "Tailscale is not signed in. Sign in with Google first",
+		err_tailscale_serve_disabled: "A web page opened. Press Enable there (one time only), then press the Remote switch",
+		err_tailscale_timeout: "Tailscale did not respond. Make sure it is signed in and try again",
+		err_tailscale_serve_failed: "Could not set up Tailscale serving",
+		turning_on: "Turning on…",
 		err_tailscale_no_identity: "Could not read the Tailscale account",
 		err_unknown_user: "Unknown user",
 		err_bad_name: "Name must be 1 to 32 characters with no control characters",
@@ -371,10 +379,13 @@ let lastRemote = null;
 
 $("remote").addEventListener("click", async () => {
 	const on = $("remote").getAttribute("aria-checked") !== "true";
-	showMessage("");
+	// Show progress at once, the backend can take several seconds.
+	// 立刻顯示進度，後端可能要好幾秒。
+	showMessage(on ? t("turning_on") : "");
 	$("remote").disabled = true;
 	try {
 		renderRemote(await invoke("remote_set", { enabled: on }));
+		showMessage("");
 	} catch (error) {
 		showMessage(messageFor(error));
 	} finally {
