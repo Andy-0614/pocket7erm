@@ -10,6 +10,8 @@ use std::thread;
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use tokio::sync::mpsc;
 
+use crate::history::HistoryFiles;
+
 /// 一個執行中的 shell。物件被丟掉時，子程序一併結束。
 pub struct Session {
 	inner: Inner,
@@ -179,6 +181,18 @@ impl Launch {
 			login_as: None,
 		}
 	}
+
+	/// Remember typed commands in these files (PowerShell only). None means remember nothing.
+	/// 把下過的指令記進這些檔案（只有 PowerShell）。None 代表什麼都不記。
+	pub fn with_history(mut self, files: Option<&HistoryFiles>) -> Launch {
+		if self.login_as.is_none() {
+			let args = cwd_report_args_with(&self.program, files);
+			if !args.is_empty() {
+				self.args = args;
+			}
+		}
+		self
+	}
 }
 
 /// Make PowerShell print its current folder (OSC 9;9) before every prompt, so the window can show it.
@@ -186,6 +200,10 @@ impl Launch {
 /// 讓 PowerShell 每次顯示提示字元前回報目前資料夾（OSC 9;9），視窗才能顯示。
 /// 它在使用者的 profile 之後執行，只包住 `prompt`，不動 profile。
 fn cwd_report_args(shell: &str) -> Vec<String> {
+	cwd_report_args_with(shell, None)
+}
+
+fn cwd_report_args_with(shell: &str, history: Option<&HistoryFiles>) -> Vec<String> {
 	let name: String = Path::new(shell)
 		.file_stem()
 		.map(|stem| stem.to_string_lossy().to_ascii_lowercase())
@@ -194,8 +212,10 @@ fn cwd_report_args(shell: &str) -> Vec<String> {
 		return Vec::new();
 	}
 	let script: String = format!(
-		"{} $global:__p7=$function:prompt; function global:prompt {{ $e=[char]27; ($e+']9;9;'+$PWD.ProviderPath+$e+'\\') + (& $global:__p7) }}",
-		pastel_colors_script()
+		"{} {} $global:__p7=$function:prompt; function global:prompt {{ $e=[char]27; {} ($e+']9;9;'+$PWD.ProviderPath+$e+'\\') + (& $global:__p7) }}",
+		pastel_colors_script(),
+		history_setup_script(history),
+		history_log_script(history)
 	);
 	vec![
 		"-NoLogo".to_string(),
@@ -203,6 +223,34 @@ fn cwd_report_args(shell: &str) -> Vec<String> {
 		"-Command".to_string(),
 		script,
 	]
+}
+
+/// Quote a path for PowerShell: single quotes, with inner quotes doubled.
+/// 把路徑包成 PowerShell 的單引號字串，裡面的單引號重複一次。
+fn ps_quote(path: &Path) -> String {
+	format!("'{}'", path.display().to_string().replace('\'', "''"))
+}
+
+/// Tell PSReadLine where the up-arrow list lives, or to save nothing when history is off.
+/// 告訴 PSReadLine 上方向鍵清單在哪；紀錄關閉時改成什麼都不存。
+fn history_setup_script(history: Option<&HistoryFiles>) -> String {
+	match history {
+		Some(files) => format!(
+			"try {{ Set-PSReadLineOption -HistorySavePath {} }} catch {{}}; $global:__p7log={}; $global:__p7last=0;",
+			ps_quote(&files.recall),
+			ps_quote(&files.log)
+		),
+		None => "try { Set-PSReadLineOption -HistorySaveStyle SaveNothing } catch {};".to_string(),
+	}
+}
+
+/// Before each prompt, append the command that just ran to the log (UTF-8 without BOM), unless it looks secret.
+/// 每次顯示提示字元前，把剛跑完的指令追加到紀錄（UTF-8 無 BOM），看起來像密碼的不存。
+fn history_log_script(history: Option<&HistoryFiles>) -> &'static str {
+	if history.is_none() {
+		return "";
+	}
+	"$h=Get-History -Count 1; if ($h -and $h.Id -ne $global:__p7last) { $global:__p7last=$h.Id; $l=$h.CommandLine; if ($l -notmatch 'password|asplaintext|token|apikey|secret') { try { [IO.File]::AppendAllText($global:__p7log, (ConvertTo-Json -Compress @{ts=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds();line=$l})+\"`n\", (New-Object Text.UTF8Encoding $false)) } catch {} } };"
 }
 
 /// PowerShell does its own syntax highlighting (PSReadLine) while you type. We only choose the colors,
@@ -368,6 +416,44 @@ mod tests {
 	#[test]
 	fn default_shell_is_not_empty() {
 		assert!(!pick_shell("").is_empty());
+	}
+
+	/// Real PowerShell: a typed command lands in the log, a secret-looking one does not.
+	/// 真的 PowerShell：下過的指令會進紀錄，像密碼的不會。
+	#[cfg(windows)]
+	#[tokio::test]
+	async fn powershell_logs_typed_commands_but_not_secrets() {
+		let dir = std::env::temp_dir().join(format!("p7_ps_history_{}", std::process::id()));
+		let _ = std::fs::remove_dir_all(&dir);
+		let files = crate::history::prepare(&dir, "tester", 3, 1_000_000_000_000).expect("files");
+		let launch = Launch::plain(&pick_shell("")).with_history(Some(&files));
+		let (mut session, mut output) = Session::spawn(&launch, 80, 24).unwrap();
+		session.write_input(b"Write-Output (7*191)\r\n").unwrap();
+		session.write_input(b"Write-Output 'my password is 1'\r\n").unwrap();
+		session.write_input(b"Write-Output (8*167)\r\n").unwrap();
+		let mut collected: Vec<u8> = Vec::new();
+		let _ = timeout(Duration::from_secs(25), async {
+			while let Some(chunk) = output.recv().await {
+				if chunk.windows(4).any(|part| part == b"\x1b[6n") {
+					session.write_input(b"\x1b[1;1R").unwrap();
+				}
+				collected.extend_from_slice(&chunk);
+				// 1336 = 8*167 shows only after the previous prompt wrote its log line.
+				if String::from_utf8_lossy(&collected).contains("1336") {
+					break;
+				}
+			}
+		})
+		.await;
+		// One more prompt so the last command is logged too. 再等一個提示字元，最後一個指令才會被記下
+		session.write_input(b"\r\n").unwrap();
+		tokio::time::sleep(Duration::from_secs(2)).await;
+		let log = std::fs::read_to_string(&files.log).unwrap_or_default();
+		drop(session);
+		let _ = std::fs::remove_dir_all(&dir);
+		assert!(log.contains("Write-Output (7*191)"), "log was: {log}");
+		assert!(log.contains("Write-Output (8*167)"), "log was: {log}");
+		assert!(!log.to_lowercase().contains("password"), "log was: {log}");
 	}
 
 	#[tokio::test]

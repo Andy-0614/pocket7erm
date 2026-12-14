@@ -6,7 +6,7 @@ mod ui;
 
 // 讓各模組可以用 crate::state、crate::config 這類短路徑
 use crate::core::{
-	autostart, config, forwarder, hub, i18n, platform, remote_auth, state, tailscale, terminal,
+	autostart, config, forwarder, history, hub, i18n, platform, remote_auth, state, tailscale, terminal,
 };
 use crate::ui::{commands, tray};
 
@@ -74,6 +74,7 @@ pub fn run() {
 			commands::add_user,
 			commands::remove_user,
 			commands::set_autostart,
+			commands::set_history_days,
 			commands::set_language,
 			commands::open_config_file,
 			commands::terminal_open,

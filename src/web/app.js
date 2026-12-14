@@ -33,6 +33,14 @@ const I18N = {
 		open_config: "開啟設定檔",
 		remote: "遠端",
 		forward: "轉發",
+		history_title: "指令紀錄",
+		history_desc: "下過的指令保留多久，過期自動忘掉",
+		history_0: "不保留",
+		history_1: "1 天",
+		history_3: "3 天（預設）",
+		history_7: "7 天",
+		history_30: "30 天",
+		err_bad_history_days: "天數不正確",
 		forward_desc: "把本機端口的連線轉給選中的使用者",
 		autostart_desc: "登入 Windows 時自動開啟",
 		remote_desc: "用手機經 Tailscale 連回這台電腦的 shell",
@@ -91,6 +99,14 @@ const I18N = {
 		open_config: "Open config file",
 		remote: "Remote",
 		forward: "Forwarding",
+		history_title: "Command history",
+		history_desc: "How long typed commands are kept, then forgotten",
+		history_0: "Off",
+		history_1: "1 day",
+		history_3: "3 days (default)",
+		history_7: "7 days",
+		history_30: "30 days",
+		err_bad_history_days: "Invalid number of days",
 		forward_desc: "Send connections on the local port to the selected user",
 		autostart_desc: "Open automatically when you sign in",
 		remote_desc: "Reach this PC's shell from your phone through Tailscale",
@@ -306,6 +322,7 @@ function render(state) {
 	}
 
 	setSwitch("autostart", "autostart-state", state.autostart);
+	$("history-select").value = String(state.history_days);
 
 	$("config-path").textContent = state.config_path;
 	// Re-draw so the on/off label follows the language. 重畫，開關文字才會跟著語系。
@@ -421,6 +438,11 @@ $("remote-copy").addEventListener("click", () => {
 	navigator.clipboard.writeText(remoteUrl).catch(() => {});
 });
 invoke("remote_status").then(renderRemote).catch(() => {});
+// Applies to shells opened from now on; expired commands are dropped when one opens.
+// 之後新開的 shell 才套用；過期的指令在開 shell 時清掉。
+$("history-select").addEventListener("change", (event) =>
+	call("set_history_days", { days: Number(event.target.value) })
+);
 $("lang-select").addEventListener("change", (event) => call("set_language", { code: event.target.value }));
 
 // ---------- 終端機 ----------

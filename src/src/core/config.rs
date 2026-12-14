@@ -23,6 +23,8 @@ pub struct Config {
 	pub shell: String,
 	/// 上次選的使用者，程式會自動更新
 	pub current_user: String,
+	/// 指令紀錄保留幾天，0 代表不保留
+	pub history_days: u32,
 	/// 使用者清單
 	pub users: Vec<UserEntry>,
 }
@@ -35,6 +37,7 @@ impl Default for Config {
 			language: "auto".to_string(),
 			listen_port: 8080,
 			shell: String::new(),
+			history_days: crate::core::history::DEFAULT_DAYS,
 			current_user: first_user.clone(),
 			users: vec![UserEntry {
 				name: first_user,
@@ -69,6 +72,11 @@ impl Config {
 		if self.listen_port == 0 {
 			return Err(ConfigError::Invalid(
 				"listen_port must not be 0".to_string(),
+			));
+		}
+		if self.history_days > crate::core::history::MAX_DAYS {
+			return Err(ConfigError::Invalid(
+				"history_days must be 365 or less".to_string(),
 			));
 		}
 		if self.users.is_empty() {
@@ -177,6 +185,16 @@ pub fn keep_real_users(
 	};
 	let changed: bool = kept.len() != users.len() || new_current != current;
 	(kept, new_current, changed)
+}
+
+/// 改一個最上層的數字欄位（例如 history_days），不動註解與其他內容。
+pub fn save_number(path: &Path, key: &str, value: u32) -> Result<(), ConfigError> {
+	let text: String =
+		fs::read_to_string(path).map_err(|error| ConfigError::Io(error.to_string()))?;
+	let updated: String = set_top_level_value(&text, key, &value.to_string());
+	fs::write(path, updated).map_err(|error| ConfigError::Io(error.to_string()))?;
+	restrict_to_owner(path);
+	Ok(())
 }
 
 /// 改一個最上層的字串欄位（例如 language），不動註解與其他內容。

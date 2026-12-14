@@ -17,6 +17,10 @@ listen_port = 8080
 # 視窗裡終端機用的 shell。留空自動選：Windows 用 pwsh（退回 powershell.exe），Linux 用 bash，macOS 用 zsh
 shell = ""
 
+# 指令紀錄保留幾天，超過就忘掉；0 代表不保留。看起來像密碼的指令一律不存。側邊欄也能改。
+# How many days to remember typed commands; 0 keeps nothing. Secret-looking commands are never saved.
+history_days = 3
+
 # 上次選的使用者，程式會自動更新
 current_user = "me"
 

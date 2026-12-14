@@ -5,6 +5,7 @@
 pub mod autostart;
 pub mod config;
 pub mod forwarder;
+pub mod history;
 pub mod hub;
 pub mod i18n;
 pub mod line_edit;

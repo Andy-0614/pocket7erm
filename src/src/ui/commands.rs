@@ -91,6 +91,29 @@ impl AppCtx {
 	}
 }
 
+/// Folder that holds the command logs, next to the config file. 放指令紀錄的資料夾，在設定檔旁邊
+fn history_dir(ctx: &AppCtx) -> PathBuf {
+	ctx.config_path
+		.parent()
+		.map(|dir| dir.join("history"))
+		.unwrap_or_else(|| PathBuf::from("history"))
+}
+
+fn now_seconds() -> i64 {
+	std::time::SystemTime::now()
+		.duration_since(std::time::UNIX_EPOCH)
+		.map(|elapsed| elapsed.as_secs() as i64)
+		.unwrap_or(0)
+}
+
+/// Build the shell launch for `user`, with command history if the setting allows it.
+/// 組出 `user` 的 shell 啟動方式；設定允許時附上指令紀錄。
+fn launch_with_history(ctx: &AppCtx, shell: &str, user: &str) -> terminal::Launch {
+	let days: u32 = lock(&ctx.config).history_days;
+	let files = crate::history::prepare(&history_dir(ctx), user, days, now_seconds());
+	terminal::launch_for(shell, user, &platform::current_user(), cfg!(windows)).with_history(files.as_ref())
+}
+
 /// 本機這個端口有沒有程式在聽。連得上就是有，localhost 沒人聽時會立刻被拒絕。
 fn is_listening(port: Option<u16>) -> bool {
 	let Some(port) = port else {
@@ -108,6 +131,8 @@ pub struct AppView {
 	pub users: Vec<UserEntry>,
 	pub listen_port: u16,
 	pub autostart: bool,
+	/// 指令紀錄保留天數，0 代表不保留
+	pub history_days: u32,
 	pub language: String,
 	pub config_path: String,
 	pub first_run: bool,
@@ -132,6 +157,7 @@ pub fn build_view(ctx: &AppCtx) -> AppView {
 		users: snapshot.users,
 		listen_port: config.listen_port,
 		autostart: autostart::is_enabled(),
+		history_days: config.history_days,
 		language: config.language,
 		config_path: ctx.config_path.display().to_string(),
 		first_run: ctx.first_run,
@@ -278,6 +304,24 @@ pub fn set_autostart(ctx: State<'_, AppCtx>, enabled: bool) -> Result<AppView, S
 	Ok(build_view(&ctx))
 }
 
+/// How many days to remember typed commands. Shells opened afterwards use it; expired commands are dropped then.
+/// 指令紀錄保留幾天。之後新開的 shell 才套用，過期的指令那時才清掉。
+#[tauri::command]
+pub fn set_history_days(ctx: State<'_, AppCtx>, days: u32) -> Result<AppView, String> {
+	if days > crate::history::MAX_DAYS {
+		return Err("bad_history_days".to_string());
+	}
+	ctx.persist(|path| config::save_number(path, "history_days", days))?;
+	lock(&ctx.config).history_days = days;
+	if days == 0 {
+		// Forget everything on disk right away. 立刻把磁碟上的紀錄全忘掉
+		for user in ctx.state.snapshot().users {
+			crate::history::prepare(&history_dir(&ctx), &user.name, 0, now_seconds());
+		}
+	}
+	Ok(build_view(&ctx))
+}
+
 /// 切換介面語言。系統匣的文字跟著換。
 #[tauri::command]
 pub fn set_language(
@@ -314,7 +358,7 @@ pub fn terminal_open(
 	on_data: Channel<Vec<u8>>,
 ) -> Result<u32, String> {
 	let shell: String = terminal::pick_shell(&lock(&ctx.config).shell);
-	let launch = terminal::launch_for(&shell, &user, &platform::current_user(), cfg!(windows));
+	let launch = launch_with_history(&ctx, &shell, &user);
 	let shared = ctx.hub.open(&user, &launch, cols, rows)?;
 	let (history, mut receiver) = shared.attach();
 	if !history.is_empty() && on_data.send(history).is_err() {
@@ -434,7 +478,7 @@ fn remote_start(ctx: &AppCtx) -> Result<(), String> {
 	let owner = crate::remote_auth::hash_owner(&identity.login)?;
 	let shell: String = terminal::pick_shell(&lock(&ctx.config).shell);
 	let user: String = platform::default_user();
-	let launch = terminal::launch_for(&shell, &user, &platform::current_user(), cfg!(windows));
+	let launch = launch_with_history(ctx, &shell, &user);
 	let remote_ctx = Arc::new(crate::ui::remote::RemoteCtx {
 		hub: Arc::clone(&ctx.hub),
 		owner,

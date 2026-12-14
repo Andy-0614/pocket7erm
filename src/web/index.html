@@ -88,6 +88,24 @@
 			<span class="switch-state" id="autostart-state"></span>
 		</button>
 
+		<!-- Command history: how long typed commands are remembered. 指令紀錄：下過的指令記多久。 -->
+		<div class="side-item">
+			<button class="side-row" type="button" aria-expanded="false" aria-controls="panel-history">
+				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+				<span class="side-text"><span class="side-label" data-i18n="history_title">Command history</span><span class="side-desc" data-i18n="history_desc"></span></span>
+				<svg class="chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+			</button>
+			<div id="panel-history" class="side-panel" hidden>
+				<select id="history-select" data-i18n-label="history_title">
+					<option value="0" data-i18n="history_0">Off</option>
+					<option value="1" data-i18n="history_1">1 day</option>
+					<option value="3" data-i18n="history_3">3 days</option>
+					<option value="7" data-i18n="history_7">7 days</option>
+					<option value="30" data-i18n="history_30">30 days</option>
+				</select>
+			</div>
+		</div>
+
 		<!-- Remote: off by default; link and QR appear only while on. 遠端：預設關閉，開啟後才出現連結與 QR。 -->
 		<button id="remote" class="side-row switch-row" type="button" role="switch" aria-checked="false">
 			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>
