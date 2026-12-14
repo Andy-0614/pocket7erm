@@ -77,6 +77,15 @@ impl AppCtx {
 	}
 }
 
+/// 本機這個端口有沒有程式在聽。連得上就是有，localhost 沒人聽時會立刻被拒絕。
+fn is_listening(port: Option<u16>) -> bool {
+	let Some(port) = port else {
+		return false;
+	};
+	let address = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+	std::net::TcpStream::connect_timeout(&address, std::time::Duration::from_millis(200)).is_ok()
+}
+
 /// 畫面需要的全部資料。每次狀態改變就整份送出去。
 #[derive(Clone, Serialize)]
 pub struct AppView {
@@ -88,11 +97,18 @@ pub struct AppView {
 	pub language: String,
 	pub config_path: String,
 	pub first_run: bool,
+	/// 選中使用者的目標端口現在有沒有程式在監聽
+	pub target_listening: bool,
 	pub error: Option<String>,
 }
 
 pub fn build_view(ctx: &AppCtx) -> AppView {
 	let snapshot = ctx.state.snapshot();
+	let target_port: Option<u16> = snapshot
+		.users
+		.iter()
+		.find(|user| user.name == snapshot.current_user)
+		.map(|user| user.target_port);
 	let config: Config = lock(&ctx.config).clone();
 	let runtime_error: Option<String> = lock(&ctx.error).clone();
 	AppView {
@@ -104,6 +120,7 @@ pub fn build_view(ctx: &AppCtx) -> AppView {
 		language: config.language,
 		config_path: ctx.config_path.display().to_string(),
 		first_run: ctx.first_run,
+		target_listening: is_listening(target_port),
 		error: ctx.config_error.clone().or(runtime_error),
 	}
 }
@@ -279,7 +296,10 @@ pub fn terminal_open(
 	on_data: Channel<Vec<u8>>,
 ) -> Result<u32, String> {
 	let shell: String = terminal::pick_shell(&lock(&ctx.config).shell);
-	let (session, mut output) = Session::spawn(&shell, cols.clamp(1, 500), rows.clamp(1, 500))?;
+	// 終端機跟著「選中的使用者」走
+	let target: String = ctx.state.snapshot().current_user;
+	let launch = terminal::launch_for(&shell, &target, &platform::current_user(), cfg!(windows));
+	let (session, mut output) = Session::spawn(&launch, cols.clamp(1, 500), rows.clamp(1, 500))?;
 	let id: u32 = ctx.next_terminal.fetch_add(1, Ordering::Relaxed);
 	lock(&ctx.terminals).insert(id, session);
 	tauri::async_runtime::spawn(async move {

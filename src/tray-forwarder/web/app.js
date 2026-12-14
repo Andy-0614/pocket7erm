@@ -16,6 +16,8 @@ const I18N = {
 		off: "關",
 		target_on: "轉發中 → 127.0.0.1:{port}",
 		target_off: "目前沒有在轉發",
+		target_idle: "目標端口 {port} 目前沒有程式在監聽，連進來會被直接斷線。請先啟動你要轉發的服務。",
+		terminal_user: "終端機身分：{name}",
 		guide_title: "第一次使用？看這裡",
 		guide_step1: "按下面的大按鈕，變成綠色就是開始轉發。",
 		guide_step2: "在「使用者」選一個人，之後的連線都會轉給他的端口。",
@@ -60,6 +62,8 @@ const I18N = {
 		off: "OFF",
 		target_on: "Forwarding → 127.0.0.1:{port}",
 		target_off: "Not forwarding",
+		target_idle: "Nothing is listening on target port {port}, so connections are dropped. Start the service you want to forward first.",
+		terminal_user: "Terminal user: {name}",
 		guide_title: "First time? Start here",
 		guide_step1: "Press the big button. Green means forwarding is on.",
 		guide_step2: "Pick a user. New connections go to that user's port.",
@@ -239,10 +243,18 @@ function render(state) {
 		}
 	}
 	$("target").textContent = state.enabled && port !== null ? t("target_on", { port: port }) : t("target_off");
+	const idle = $("target-idle");
+	idle.hidden = !(state.enabled && port !== null && !state.target_listening);
+	idle.textContent = idle.hidden ? "" : t("target_idle", { port: port });
 	$("guide-step3").textContent = t("guide_step3", { port: state.listen_port });
 
 	renderUsers(state);
 	fillSystemUsers(state);
+	// 終端機跟著選中的使用者走：換人就關掉重開
+	if (terminal && terminalUser !== state.current_user) {
+		closeTerminal();
+		openTerminal();
+	}
 
 	setSwitch("autostart", "autostart-state", state.autostart);
 
@@ -313,8 +325,11 @@ $("lang-select").addEventListener("change", (event) => call("set_language", { co
 let terminal = null;
 let fitAddon = null;
 let terminalId = null;
+let terminalUser = null;
 
 function openTerminal() {
+	terminalUser = view ? view.current_user : null;
+	$("terminal-user").textContent = t("terminal_user", { name: terminalUser || "" });
 	$("terminal-wrap").hidden = false;
 	$("terminal-open").hidden = true;
 	terminal = new Terminal({
@@ -435,6 +450,14 @@ window.addEventListener("resize", () => {
 });
 
 // ---------- 啟動 ----------
+
+setInterval(async () => {
+	try {
+		render(await invoke("get_view"));
+	} catch (error) {
+		/* 下一輪再試 */
+	}
+}, 3000);
 
 async function start() {
 	await listen("view-changed", (event) => render(event.payload));

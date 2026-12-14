@@ -29,6 +29,13 @@ pub fn open_file(path: &Path) {
 	}
 }
 
+/// 目前登入這台電腦的帳號名稱。
+pub fn current_user() -> String {
+	std::env::var("USERNAME")
+		.or_else(|_| std::env::var("USER"))
+		.unwrap_or_default()
+}
+
 /// 這台電腦上真實存在的使用者帳號：目前登入者排第一，再來是系統管理帳號（Windows 的
 /// Administrator、macOS 的 admin 與 root、Linux 的 root），最後是其他帳號。
 pub fn system_users() -> Vec<String> {

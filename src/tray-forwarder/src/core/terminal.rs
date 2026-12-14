@@ -20,7 +20,7 @@ pub struct Session {
 impl Session {
 	/// 開一個 shell。回傳 session 與輸出接收端，輸出是 shell 印出的原始位元組。
 	pub fn spawn(
-		shell: &str,
+		launch: &Launch,
 		cols: u16,
 		rows: u16,
 	) -> Result<(Session, mpsc::Receiver<Vec<u8>>), String> {
@@ -35,10 +35,11 @@ impl Session {
 			.openpty(size)
 			.map_err(|error| error.to_string())?;
 
-		let mut command = CommandBuilder::new(shell);
+		let mut command = CommandBuilder::new(&launch.program);
+		command.args(&launch.args);
 		command.env("TERM", "xterm-256color");
-		if let Some(home) = home_dir() {
-			command.cwd(home);
+		if let Some(dir) = &launch.cwd {
+			command.cwd(dir);
 		}
 		let child = pair
 			.slave
@@ -105,6 +106,59 @@ impl Drop for Session {
 	}
 }
 
+/// 終端機要怎麼啟動：程式、參數、起始資料夾。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Launch {
+	pub program: String,
+	pub args: Vec<String>,
+	pub cwd: Option<PathBuf>,
+}
+
+impl Launch {
+	/// 直接開 shell，起點是目前使用者的家目錄。
+	pub fn plain(shell: &str) -> Launch {
+		Launch {
+			program: shell.to_string(),
+			args: Vec::new(),
+			cwd: home_dir(),
+		}
+	}
+}
+
+/// 依「選中的使用者」決定終端機怎麼開。
+/// - 就是目前登入的帳號：直接開 shell。
+/// - macOS 與 Linux 的其他帳號：用 `su - 帳號`，密碼在終端機裡輸入，開出來就是那個帳號的 shell。
+/// - Windows 的其他帳號：Windows 不能在沒有密碼的情況下把 PTY 內的程式換成別的帳號，
+///   所以 shell 開在那個帳號的資料夾並印出提示，實際身分仍是目前登入的帳號。
+pub fn launch_for(shell: &str, target: &str, current: &str, windows: bool) -> Launch {
+	if target.eq_ignore_ascii_case(current) || target.is_empty() {
+		return Launch::plain(shell);
+	}
+	if !windows {
+		return Launch {
+			program: "su".to_string(),
+			args: vec!["-".to_string(), target.to_string()],
+			cwd: None,
+		};
+	}
+	let profile: String = format!("C:\\Users\\{target}");
+	let quoted: String = profile.replace('\'', "''");
+	let script: String = format!(
+		"Write-Host 'Windows cannot switch to {name} without a password: this shell still runs as the logged-in account. / Windows 不能免密碼切換成 {name}，這個 shell 仍是目前登入的帳號。' -ForegroundColor Yellow; if (Test-Path '{quoted}') {{ Set-Location '{quoted}' }}",
+		name = target.replace('\'', ""),
+	);
+	Launch {
+		program: shell.to_string(),
+		args: vec![
+			"-NoLogo".to_string(),
+			"-NoExit".to_string(),
+			"-Command".to_string(),
+			script,
+		],
+		cwd: None,
+	}
+}
+
 /// 選 shell：設定檔有指定就用指定的，否則依系統挑預設。
 /// Windows：pwsh，找不到退回 powershell。Linux 與 macOS：登入 shell（$SHELL），沒有就 bash 或 sh。
 pub fn pick_shell(configured: &str) -> String {
@@ -157,6 +211,28 @@ fn home_dir() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn same_user_opens_plain_shell() {
+		let launch = launch_for("bash", "Andy", "andy", false);
+		assert_eq!(launch.program, "bash");
+		assert!(launch.args.is_empty());
+	}
+
+	#[test]
+	fn other_user_on_unix_uses_su() {
+		let launch = launch_for("bash", "root", "andy", false);
+		assert_eq!(launch.program, "su");
+		assert_eq!(launch.args, vec!["-", "root"]);
+	}
+
+	#[test]
+	fn other_user_on_windows_goes_to_profile_with_notice() {
+		let launch = launch_for("pwsh", "bob", "andy", true);
+		assert_eq!(launch.program, "pwsh");
+		assert!(launch.args.last().unwrap().contains("C:\\Users\\bob"));
+	}
+
 	use std::time::Duration;
 	use tokio::time::timeout;
 
@@ -173,7 +249,7 @@ mod tests {
 	#[tokio::test]
 	async fn shell_runs_a_command_and_returns_output() {
 		let shell: String = pick_shell("");
-		let (mut session, mut output) = Session::spawn(&shell, 80, 24).unwrap();
+		let (mut session, mut output) = Session::spawn(&Launch::plain(&shell), 80, 24).unwrap();
 		// 123*456 的結果 56088 不會出現在使用者輸入的回顯裡，只會出現在真正的輸出
 		let command: &[u8] = if cfg!(windows) {
 			b"Write-Output (123*456)\r\n"
