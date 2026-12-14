@@ -16,8 +16,6 @@ description = "系統匣轉發器：一鍵開關、切換使用者、轉發到�
 tray-icon = "0.28"
 # 事件迴圈，tray-icon 需要它跑在主執行緒
 tao = "0.38"
-# 把 png 解成像素給匣圖示用；只開 png，不拉其他格式
-image = { version = "0.25", default-features = false, features = ["png"] }
 
 # --- 非同步與網路 ---
 # 非同步執行環境；只開需要的功能，不用 "full"，縮小執行檔
@@ -45,12 +43,12 @@ toml = "1.2"
 auto-launch = "0.6"
 # 產生 QR Code，給手機掃
 qrcode = "0.15"
-# 取得本機 Tailscale 與區網 IP
-local-ip-address = "0.6"
 
 # --- 日誌 ---
 tracing = "0.1"
 tracing-subscriber = "0.3"
+serde_json = "1"
+sys-locale = "0.3.2"
 
 [profile.release]
 # 優先縮小體積，常駐小工具不需要極限速度
@@ -61,3 +59,6 @@ lto = true
 codegen-units = 1
 # 移除除錯符號
 strip = true
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

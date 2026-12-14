@@ -46,8 +46,8 @@ pub enum StateError {
 impl fmt::Display for StateError {
 	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
 		match self {
-			StateError::NoUsers => write!(f, "使用者清單是空的，至少要有一個使用者"),
-			StateError::UnknownUser(name) => write!(f, "找不到使用者：{name}"),
+			StateError::NoUsers => write!(f, "user list is empty, at least one user is required"),
+			StateError::UnknownUser(name) => write!(f, "unknown user: {name}"),
 		}
 	}
 }
