@@ -1,4 +1,5 @@
-// 原生 js。終端機的手機輔助：功能鍵列（Esc、Ctrl、方向、F1 到 F12 等）與雙指縮放字體。
+// 原生 js。終端機的手機輔助：按鍵列（Esc、可黏住的 Ctrl 與 Alt、方向鍵、Home 等）與雙指縮放字體。
+// Ctrl、Alt 可以和方向鍵組合，例如 Ctrl+Alt+上 送出 ESC [ 1 ; 7 A。
 // 視窗內的終端機與瀏覽器終端機頁面共用這一份。
 "use strict";
 
@@ -7,40 +8,40 @@ window.TermExtras = (function () {
 	const MIN_SIZE = 8;
 	const MAX_SIZE = 32;
 
-	// 常用鍵與它們送給終端機的序列
-	const ROWS = [
-		[
-			["Esc", "\x1b"],
-			["Tab", "\t"],
-			["Ctrl", "ctrl"],
-			["Home", "\x1b[H"],
-			["End", "\x1b[F"],
-			["PgUp", "\x1b[5~"],
-			["PgDn", "\x1b[6~"],
-			["Up", "\x1b[A"],
-			["Down", "\x1b[B"],
-			["Left", "\x1b[D"],
-			["Right", "\x1b[C"],
-			["|", "|"],
-			["~", "~"],
-			["/", "/"],
-			["-", "-"],
-		],
-		[
-			["F1", "\x1bOP"],
-			["F2", "\x1bOQ"],
-			["F3", "\x1bOR"],
-			["F4", "\x1bOS"],
-			["F5", "\x1b[15~"],
-			["F6", "\x1b[17~"],
-			["F7", "\x1b[18~"],
-			["F8", "\x1b[19~"],
-			["F9", "\x1b[20~"],
-			["F10", "\x1b[21~"],
-			["F11", "\x1b[23~"],
-			["F12", "\x1b[24~"],
-		],
+	// 按鍵列。type: "mod" 是 Ctrl、Alt 這類按一下黏住、下一個鍵才生效的修飾鍵；
+	// "csi" 是方向、Home 這類會帶修飾鍵的鍵（xterm 格式 ESC [ 1 ; 修飾 終止字元）；
+	// 其餘直接送 seq。
+	const KEYS = [
+		{ label: "Esc", seq: "\x1b" },
+		{ label: "Tab", seq: "\t" },
+		{ label: "Ctrl", type: "mod", mod: "ctrl" },
+		{ label: "Alt", type: "mod", mod: "alt" },
+		{ label: "Up", type: "csi", number: "1", final: "A", icon: "\u2191" },
+		{ label: "Down", type: "csi", number: "1", final: "B", icon: "\u2193" },
+		{ label: "Left", type: "csi", number: "1", final: "D", icon: "\u2190" },
+		{ label: "Right", type: "csi", number: "1", final: "C", icon: "\u2192" },
+		{ label: "Home", type: "csi", number: "1", final: "H" },
+		{ label: "End", type: "csi", number: "1", final: "F" },
+		{ label: "PgUp", type: "csi", number: "5", final: "~" },
+		{ label: "PgDn", type: "csi", number: "6", final: "~" },
+		{ label: "|", seq: "|" },
+		{ label: "~", seq: "~" },
+		{ label: "/", seq: "/" },
+		{ label: "-", seq: "-" },
 	];
+
+	/** xterm 的修飾鍵代碼：1 + Alt(2) + Ctrl(4)。Ctrl+Alt 是 7，Ctrl 是 5，Alt 是 3。 */
+	function modifierCode(ctrl, alt) {
+		return 1 + (alt ? 2 : 0) + (ctrl ? 4 : 0);
+	}
+
+	/** 方向鍵等 CSI 鍵的序列。沒有修飾鍵時用最短寫法（ESC [ A），有修飾鍵加 1;代碼。 */
+	function csiSequence(key, ctrl, alt) {
+		if (!ctrl && !alt) {
+			return key.number === "1" ? "\x1b[" + key.final : "\x1b[" + key.number + key.final;
+		}
+		return "\x1b[" + key.number + ";" + modifierCode(ctrl, alt) + key.final;
+	}
 
 	function loadSize(fallback) {
 		const saved = Number(localStorage.getItem(SIZE_KEY));
@@ -66,55 +67,70 @@ window.TermExtras = (function () {
 	function attach(options) {
 		const term = options.term;
 		const fit = options.fit;
-		let ctrlOn = false;
-		const ctrlButtons = [];
+		const state = { ctrl: false, alt: false };
+		const modButtons = [];
 
-		function setCtrl(on) {
-			ctrlOn = on;
-			for (const button of ctrlButtons) {
-				button.setAttribute("aria-pressed", String(on));
+		function refreshMods() {
+			for (const button of modButtons) {
+				button.setAttribute("aria-pressed", String(state[button.dataset.mod]));
 			}
 		}
 
+		function clearMods() {
+			state.ctrl = false;
+			state.alt = false;
+			refreshMods();
+		}
+
+		/** 打字（含手機鍵盤）：黏住的 Ctrl、Alt 套在這個字上。Alt 是前面加 ESC。 */
 		function typed(data) {
-			if (ctrlOn) {
-				setCtrl(false);
-				options.send(toControl(data));
-			} else {
-				options.send(data);
+			let out = data;
+			if (state.ctrl) {
+				out = toControl(out);
 			}
+			if (state.alt) {
+				out = "\x1b" + out;
+			}
+			clearMods();
+			options.send(out);
 		}
 		term.onData(typed);
 
-		// 功能鍵列
+		// 按鍵列
 		options.keysEl.replaceChildren();
-		for (const row of ROWS) {
-			const line = document.createElement("div");
-			line.className = "keys-row";
-			for (const [label, value] of row) {
-				const button = document.createElement("button");
-				button.type = "button";
-				button.textContent = label;
-				button.dataset.key = label;
-				if (value === "ctrl") {
-					button.setAttribute("aria-pressed", "false");
-					ctrlButtons.push(button);
-					button.addEventListener("click", () => {
-						setCtrl(!ctrlOn);
-						term.focus();
-					});
-				} else {
-					// 按鍵不要搶走終端機的焦點，手機鍵盤才不會一直收起來
-					button.addEventListener("pointerdown", (event) => event.preventDefault());
-					button.addEventListener("click", () => {
-						typed(value);
-						term.focus();
-					});
-				}
-				line.append(button);
+		const line = document.createElement("div");
+		line.className = "keys-row";
+		for (const key of KEYS) {
+			const button = document.createElement("button");
+			button.type = "button";
+			button.textContent = key.icon || key.label;
+			button.setAttribute("aria-label", key.label);
+			// 按鍵不要搶走終端機的焦點，手機鍵盤才不會一直收起來
+			button.addEventListener("pointerdown", (event) => event.preventDefault());
+			if (key.type === "mod") {
+				button.dataset.mod = key.mod;
+				button.setAttribute("aria-pressed", "false");
+				modButtons.push(button);
+				button.addEventListener("click", () => {
+					state[key.mod] = !state[key.mod];
+					refreshMods();
+					term.focus();
+				});
+			} else if (key.type === "csi") {
+				button.addEventListener("click", () => {
+					options.send(csiSequence(key, state.ctrl, state.alt));
+					clearMods();
+					term.focus();
+				});
+			} else {
+				button.addEventListener("click", () => {
+					typed(key.seq);
+					term.focus();
+				});
 			}
-			options.keysEl.append(line);
+			line.append(button);
 		}
+		options.keysEl.append(line);
 
 		// 字體大小：雙指縮放，桌面用 Ctrl 加滾輪
 		function setSize(size) {
@@ -167,5 +183,5 @@ window.TermExtras = (function () {
 		);
 	}
 
-	return { attach: attach, loadSize: loadSize };
+	return { attach: attach, loadSize: loadSize, csiSequence: csiSequence };
 })();
