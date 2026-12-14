@@ -38,7 +38,7 @@ jobs:
         run: cargo install tauri-cli --version "^2" --locked
 
       - name: Build and publish / 編譯並發布
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
