@@ -212,7 +212,8 @@ fn cwd_report_args_with(shell: &str, history: Option<&HistoryFiles>) -> Vec<Stri
 		return Vec::new();
 	}
 	let script: String = format!(
-		"{} {} $global:__p7=$function:prompt; function global:prompt {{ $e=[char]27; {} ($e+']9;9;'+$PWD.ProviderPath+$e+'\\') + (& $global:__p7) }}",
+		"{} {} {} $global:__p7=$function:prompt; function global:prompt {{ $e=[char]27; {} ($e+']9;9;'+$PWD.ProviderPath+$e+'\\') + (& $global:__p7) }}",
+		pipe_encoding_script(),
 		pastel_colors_script(),
 		history_setup_script(history),
 		history_log_script(history)
@@ -223,6 +224,16 @@ fn cwd_report_args_with(shell: &str, history: Option<&HistoryFiles>) -> Vec<Stri
 		"-Command".to_string(),
 		script,
 	]
+}
+
+/// Replace `more` with PowerShell's own pager. The native more.com reads the system code page (950 on
+/// Traditional Chinese Windows), so `Get-Help | more` turned Chinese into garbage. `Out-Host -Paging`
+/// keeps text as Unicode all the way. Pipes to other native programs follow the console code page.
+/// 用 PowerShell 自己的分頁取代 `more`。原生 more.com 讀系統內碼頁（繁中 Windows 是 950），
+/// 所以 `Get-Help | more` 的中文會變亂碼。`Out-Host -Paging` 全程用 Unicode。
+/// 管線給其他原生程式時，編碼跟著主控台內碼頁。
+fn pipe_encoding_script() -> &'static str {
+	"try { $OutputEncoding=[Console]::OutputEncoding } catch {}; function global:more { param([string[]]$Path) if ($Path) { Get-Content -LiteralPath $Path -Encoding UTF8 | Out-Host -Paging } else { $input | Out-Host -Paging } };"
 }
 
 /// Quote a path for PowerShell: single quotes, with inner quotes doubled.
@@ -454,6 +465,34 @@ mod tests {
 		assert!(log.contains("Write-Output (7*191)"), "log was: {log}");
 		assert!(log.contains("Write-Output (8*167)"), "log was: {log}");
 		assert!(!log.to_lowercase().contains("password"), "log was: {log}");
+	}
+
+	/// Piping Chinese to a native pager (more.com, as Get-Help does) must not turn into garbage.
+	/// 把中文用管線交給原生分頁程式（more.com，Get-Help 就是這樣），不能變成亂碼。
+	#[cfg(windows)]
+	#[tokio::test]
+	async fn powershell_pipes_chinese_to_native_programs_without_garbage() {
+		// with_history(None) applies the startup script. with_history(None) 會套用啟動腳本。
+		let launch = Launch::plain(&pick_shell("")).with_history(None);
+		let (mut session, mut output) = Session::spawn(&launch, 100, 24).unwrap();
+		// Through `more`, the same path `Get-Help` uses. 走 more.com，與 `Get-Help` 同一條路。
+		session.write_input("('繁體' + '中文測試') | more\r\n".as_bytes()).unwrap();
+		let mut collected: Vec<u8> = Vec::new();
+		let found = timeout(Duration::from_secs(25), async {
+			while let Some(chunk) = output.recv().await {
+				if chunk.windows(4).any(|part| part == b"\x1b[6n") {
+					session.write_input(b"\x1b[1;1R").unwrap();
+				}
+				collected.extend_from_slice(&chunk);
+				// The typed line splits the text in two, so a match can only come from the real output.
+				if String::from_utf8_lossy(&collected).contains("繁體中文測試") {
+					return true;
+				}
+			}
+			false
+		})
+		.await;
+		assert_eq!(found, Ok(true), "output was: {}", String::from_utf8_lossy(&collected));
 	}
 
 	#[tokio::test]
