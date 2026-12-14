@@ -31,6 +31,11 @@ const I18N = {
 		config_title: "設定檔",
 		autostart: "開機自動啟動",
 		open_config: "開啟設定檔",
+		remote: "遠端",
+		copy_link: "複製連結",
+		err_tailscale_missing: "找不到 Tailscale，請先安裝並登入：tailscale.com/download",
+		err_tailscale_not_running: "Tailscale 沒有在執行，請先登入",
+		err_tailscale_no_identity: "讀不到 Tailscale 帳號",
 		err_unknown_user: "找不到這個使用者",
 		err_bad_name: "名字要 1 到 32 個字，不能有控制字元",
 		err_duplicate_user: "已經有這個名字的使用者",
@@ -68,6 +73,11 @@ const I18N = {
 		config_title: "Config file",
 		autostart: "Start at login",
 		open_config: "Open config file",
+		remote: "Remote",
+		copy_link: "Copy link",
+		err_tailscale_missing: "Tailscale not found. Install it and sign in: tailscale.com/download",
+		err_tailscale_not_running: "Tailscale is not running. Sign in first",
+		err_tailscale_no_identity: "Could not read the Tailscale account",
 		err_unknown_user: "Unknown user",
 		err_bad_name: "Name must be 1 to 32 characters with no control characters",
 		err_duplicate_user: "A user with this name already exists",
@@ -267,6 +277,10 @@ function render(state) {
 	setSwitch("autostart", "autostart-state", state.autostart);
 
 	$("config-path").textContent = state.config_path;
+	// Re-draw so the on/off label follows the language. 重畫，開關文字才會跟著語系。
+	if (lastRemote) {
+		renderRemote(lastRemote);
+	}
 }
 
 /** 新增使用者的下拉選單：只列這台電腦真實存在、而且還沒加進清單的帳號。 */
@@ -320,6 +334,39 @@ $("autostart").addEventListener("click", () =>
 	call("set_autostart", { enabled: !(view && view.autostart) }, $("autostart"))
 );
 $("open-config").addEventListener("click", () => call("open_config_file", {}, $("open-config")));
+
+// ---------- Remote 遠端 ----------
+
+/** Show the remote switch, link and QR from the backend's answer. 依後端回傳顯示遠端開關、連結與 QR。 */
+function renderRemote(remote) {
+	setSwitch("remote", "remote-state", remote.running);
+	$("remote-panel").hidden = !remote.running;
+	$("remote-url").textContent = remote.url;
+	// The QR is an SVG made by our own backend, never by remote input.
+	// QR 是我們自己的後端產生的 SVG，不來自遠端輸入。
+	$("remote-qr").innerHTML = remote.qr_svg;
+	remoteUrl = remote.url;
+	lastRemote = remote;
+}
+let remoteUrl = "";
+let lastRemote = null;
+
+$("remote").addEventListener("click", async () => {
+	const on = $("remote").getAttribute("aria-checked") !== "true";
+	showMessage("");
+	$("remote").disabled = true;
+	try {
+		renderRemote(await invoke("remote_set", { enabled: on }));
+	} catch (error) {
+		showMessage(messageFor(error));
+	} finally {
+		$("remote").disabled = false;
+	}
+});
+$("remote-copy").addEventListener("click", () => {
+	navigator.clipboard.writeText(remoteUrl).catch(() => {});
+});
+invoke("remote_status").then(renderRemote).catch(() => {});
 $("lang-select").addEventListener("change", (event) => call("set_language", { code: event.target.value }));
 
 // ---------- 終端機 ----------
@@ -491,7 +538,7 @@ function createSession(name) {
 	};
 	// The shell runs as the selected user, which is this session's user.
 	// shell 以選中的使用者身分執行，也就是這個 session 的使用者。
-	invoke("terminal_open", { cols: term.cols, rows: term.rows, onData: channel })
+	invoke("terminal_open", { user: session.name, cols: term.cols, rows: term.rows, onData: channel })
 		.then((id) => {
 			session.id = id;
 			// 開窗第一步先問「我是誰、在哪」。pwsh 的 pwd 與 bash 的 pwd 都能用
@@ -544,7 +591,7 @@ function pasteClipboard(session) {
 /** 把一個使用者的 shell 關掉（使用者被移除，或 shell 已結束）。 */
 function closeSession(session) {
 	if (session.id !== null) {
-		invoke("terminal_close", { id: session.id }).catch(() => {});
+		invoke("terminal_close", { user: session.name }).catch(() => {});
 	}
 	session.term.dispose();
 	session.el.remove();

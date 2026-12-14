@@ -5,7 +5,9 @@ mod core;
 mod ui;
 
 // 讓各模組可以用 crate::state、crate::config 這類短路徑
-use crate::core::{autostart, config, forwarder, i18n, platform, state, terminal};
+use crate::core::{
+	autostart, config, forwarder, hub, i18n, platform, remote_auth, state, tailscale, terminal,
+};
 use crate::ui::{commands, tray};
 
 use std::path::PathBuf;
@@ -78,6 +80,8 @@ pub fn run() {
 			commands::terminal_write,
 			commands::terminal_resize,
 			commands::terminal_close,
+			commands::remote_status,
+			commands::remote_set,
 		])
 		// 按視窗的關閉鈕只是收進系統匣，轉發繼續跑；真的要結束用系統匣選單的「結束」
 		.on_window_event(|window, event| {

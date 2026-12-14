@@ -2,9 +2,7 @@
 // 視窗畫面呼叫的所有指令，加上啟動各項服務的函數。
 // 指令失敗時回傳「錯誤代碼」字串，畫面依代碼顯示對應語系的文字。
 
-use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::Serialize;
@@ -15,7 +13,8 @@ use tracing::{info, warn};
 use crate::config::{self, Config, ConfigError};
 use crate::i18n::Lang;
 use crate::state::{SharedState, UserEntry};
-use crate::terminal::{self, Session};
+use crate::hub::Hub;
+use crate::terminal;
 use crate::{autostart, forwarder, platform, tray};
 
 /// 整個 App 共用的資料，Tauri 管理它，指令用 State 取得。
@@ -29,10 +28,20 @@ pub struct AppCtx {
 	pub lang: Mutex<Lang>,
 	/// 執行中才有的錯誤，例如端口被占用
 	pub error: Mutex<Option<String>>,
-	pub terminals: Mutex<HashMap<u32, Session>>,
+	/// Shared shells, one per user. 共用的 shell，每個使用者一個
+	pub hub: Arc<Hub>,
 	/// 轉發器的工作，換綁定位址時要重啟
 	pub forwarder: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
-	pub next_terminal: AtomicU32,
+	/// Running remote page, None while off (always off at launch). 執行中的遠端頁面，關閉時為 None（啟動時一律關閉）
+	pub remote: Mutex<Option<RemoteRun>>,
+}
+
+/// A running remote page: its task and what the window shows.
+/// 一個執行中的遠端頁面：背景工作與視窗要顯示的資料。
+pub struct RemoteRun {
+	task: tauri::async_runtime::JoinHandle<()>,
+	url: String,
+	qr_svg: String,
 }
 
 /// 鎖被其他執行緒 panic 弄壞時，資料本身還是好的，照樣取出來用。
@@ -59,9 +68,9 @@ impl AppCtx {
 			first_run,
 			lang: Mutex::new(lang),
 			error: Mutex::new(None),
-			terminals: Mutex::new(HashMap::new()),
+			hub: Arc::new(Hub::new()),
 			forwarder: Mutex::new(None),
-			next_terminal: AtomicU32::new(1),
+			remote: Mutex::new(None),
 		}
 	}
 
@@ -292,41 +301,45 @@ pub fn open_config_file(ctx: State<'_, AppCtx>) {
 
 // ---------- 畫面呼叫的指令：終端機 ----------
 
-/// 開一個終端機。shell 印出的內容從 on_data 一塊一塊送給畫面；送出空的一塊代表 shell 結束了。
+/// Open (or re-attach to) the shell of `user`. Output, including history, streams to on_data; an empty chunk means the shell ended.
+/// 開啟（或接回）`user` 的 shell。輸出含歷史從 on_data 送給畫面；空的一塊代表 shell 結束。
 #[tauri::command]
 pub fn terminal_open(
 	ctx: State<'_, AppCtx>,
+	user: String,
 	cols: u16,
 	rows: u16,
 	on_data: Channel<Vec<u8>>,
 ) -> Result<u32, String> {
 	let shell: String = terminal::pick_shell(&lock(&ctx.config).shell);
-	// 終端機跟著「選中的使用者」走
-	let target: String = ctx.state.snapshot().current_user;
-	let launch = terminal::launch_for(&shell, &target, &platform::current_user(), cfg!(windows));
-	let (session, mut output) = Session::spawn(&launch, cols.clamp(1, 500), rows.clamp(1, 500))?;
-	let id: u32 = ctx.next_terminal.fetch_add(1, Ordering::Relaxed);
-	lock(&ctx.terminals).insert(id, session);
+	let launch = terminal::launch_for(&shell, &user, &platform::current_user(), cfg!(windows));
+	let shared = ctx.hub.open(&user, &launch, cols, rows)?;
+	let (history, mut receiver) = shared.attach();
+	if !history.is_empty() && on_data.send(history).is_err() {
+		return Ok(shared.id);
+	}
+	let id: u32 = shared.id;
 	tauri::async_runtime::spawn(async move {
-		while let Some(bytes) = output.recv().await {
-			if on_data.send(bytes).is_err() {
-				return;
+		loop {
+			match receiver.recv().await {
+				Ok(bytes) => {
+					let ended = bytes.is_empty();
+					if on_data.send(bytes).is_err() || ended {
+						return;
+					}
+				}
+				Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+				Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
 			}
 		}
-		let _ = on_data.send(Vec::new());
 	});
 	Ok(id)
 }
 
 #[tauri::command]
 pub fn terminal_write(ctx: State<'_, AppCtx>, id: u32, data: String) -> Result<(), String> {
-	let mut terminals = lock(&ctx.terminals);
-	let session = terminals
-		.get_mut(&id)
-		.ok_or_else(|| "no_terminal".to_string())?;
-	session
-		.write_input(data.as_bytes())
-		.map_err(|error| error.to_string())
+	let shell = ctx.hub.by_id(id).ok_or_else(|| "no_terminal".to_string())?;
+	shell.write_input(data.as_bytes())
 }
 
 #[tauri::command]
@@ -336,15 +349,106 @@ pub fn terminal_resize(
 	cols: u16,
 	rows: u16,
 ) -> Result<(), String> {
-	let terminals = lock(&ctx.terminals);
-	let session = terminals
-		.get(&id)
-		.ok_or_else(|| "no_terminal".to_string())?;
-	session.resize(cols.clamp(1, 500), rows.clamp(1, 500))
+	let shell = ctx.hub.by_id(id).ok_or_else(|| "no_terminal".to_string())?;
+	shell.resize(cols, rows)
 }
 
-/// 關閉終端機。session 被丟掉時，shell 子程序一併結束。
+/// Close the user's shell. The child process ends with it.
+/// 關閉該使用者的 shell，子程序一併結束。
 #[tauri::command]
-pub fn terminal_close(ctx: State<'_, AppCtx>, id: u32) {
-	lock(&ctx.terminals).remove(&id);
+pub fn terminal_close(ctx: State<'_, AppCtx>, user: String) {
+	ctx.hub.close_user(&user);
+}
+
+// ---------- Remote access via Tailscale 經 Tailscale 的遠端連線 ----------
+
+/// What the window shows for the remote row. 視窗「遠端」列要顯示的資料
+#[derive(Serialize)]
+pub struct RemoteView {
+	/// Tailscale CLI found on this PC. 這台電腦找得到 Tailscale
+	pub installed: bool,
+	pub running: bool,
+	pub url: String,
+	pub qr_svg: String,
+}
+
+#[tauri::command]
+pub fn remote_status(ctx: State<'_, AppCtx>) -> RemoteView {
+	let remote = lock(&ctx.remote);
+	RemoteView {
+		installed: crate::tailscale::find_cli().is_some(),
+		running: remote.is_some(),
+		url: remote.as_ref().map(|run| run.url.clone()).unwrap_or_default(),
+		qr_svg: remote.as_ref().map(|run| run.qr_svg.clone()).unwrap_or_default(),
+	}
+}
+
+/// Turn the remote page on or off. Errors are stable codes the window translates.
+/// 開關遠端頁面。錯誤是固定代碼，由視窗翻成對應語系。
+#[tauri::command]
+pub fn remote_set(ctx: State<'_, AppCtx>, enabled: bool) -> Result<RemoteView, String> {
+	if enabled {
+		remote_start(&ctx)?;
+	} else {
+		remote_stop(&ctx);
+	}
+	Ok(remote_status(ctx))
+}
+
+fn remote_start(ctx: &AppCtx) -> Result<(), String> {
+	if lock(&ctx.remote).is_some() {
+		return Ok(());
+	}
+	let cli = crate::tailscale::find_cli().ok_or_else(|| "tailscale_missing".to_string())?;
+	let identity = crate::tailscale::identity(&cli)?;
+	let owner = crate::remote_auth::hash_owner(&identity.login)?;
+	let shell: String = terminal::pick_shell(&lock(&ctx.config).shell);
+	let user: String = platform::default_user();
+	let launch = terminal::launch_for(&shell, &user, &platform::current_user(), cfg!(windows));
+	let remote_ctx = Arc::new(crate::ui::remote::RemoteCtx {
+		hub: Arc::clone(&ctx.hub),
+		owner,
+		host: identity.dns_name.clone(),
+		user,
+		launch,
+	});
+	// Port 0: the system picks a free port, and it only listens on 127.0.0.1.
+	// 埠號 0：由系統挑空的埠，且只聽 127.0.0.1。
+	let listener = tauri::async_runtime::block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
+		.map_err(|error| error.to_string())?;
+	let port: u16 = listener.local_addr().map_err(|error| error.to_string())?.port();
+	crate::tailscale::serve_on(&cli, port)?;
+	let app = crate::ui::remote::router(remote_ctx);
+	let task = tauri::async_runtime::spawn(async move {
+		if let Err(error) = axum::serve(listener, app).await {
+			warn!("remote server stopped: {error}");
+		}
+	});
+	let url = format!("https://{}:{}/", identity.dns_name, crate::tailscale::HTTPS_PORT);
+	let qr_svg = qr_svg(&url)?;
+	*lock(&ctx.remote) = Some(RemoteRun { task, url, qr_svg });
+	info!("remote access on");
+	Ok(())
+}
+
+/// Stop the remote page and take it off the tailnet. Also called when the app quits.
+/// 停止遠端頁面並從 tailnet 撤下。結束 App 時也會呼叫。
+pub fn remote_stop(ctx: &AppCtx) {
+	let run = lock(&ctx.remote).take();
+	if let Some(run) = run {
+		run.task.abort();
+		if let Some(cli) = crate::tailscale::find_cli() {
+			let _ = crate::tailscale::serve_off(&cli);
+		}
+		info!("remote access off");
+	}
+}
+
+fn qr_svg(url: &str) -> Result<String, String> {
+	let code = qrcode::QrCode::new(url.as_bytes()).map_err(|error| error.to_string())?;
+	Ok(code
+		.render::<qrcode::render::svg::Color>()
+		.min_dimensions(200, 200)
+		.quiet_zone(true)
+		.build())
 }

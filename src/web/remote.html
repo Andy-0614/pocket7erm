@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<!-- html5 + xterm.js 6 + 原生 js (查證 2026-12) -->
+<!-- Remote terminal page opened from the phone. 手機開啟的遠端終端機頁面。 -->
+<html lang="zh-Hant">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+	<title>pocket7erm</title>
+	<link rel="stylesheet" href="/xterm.css">
+	<style>
+		/* Full-screen terminal on a dark base. 深色底、全螢幕終端機。 */
+		html, body { margin: 0; height: 100%; background: #16161e; }
+		#term { height: 100%; padding: 6px; box-sizing: border-box; }
+		#bar { position: fixed; right: 8px; top: 6px; font: 12px sans-serif; color: #9aa5ce; }
+	</style>
+</head>
+<body>
+	<div id="term"></div>
+	<div id="bar" role="status"></div>
+	<script src="/xterm.js"></script>
+	<script src="/addon-fit.js"></script>
+	<script src="/remote.js"></script>
+</body>
+</html>

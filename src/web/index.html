@@ -85,6 +85,18 @@
 			<span class="switch-state" id="autostart-state"></span>
 		</button>
 
+		<!-- Remote: off by default; link and QR appear only while on. 遠端：預設關閉，開啟後才出現連結與 QR。 -->
+		<button id="remote" class="side-row switch-row" type="button" role="switch" aria-checked="false">
+			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>
+			<span class="side-label" data-i18n="remote">Remote</span>
+			<span class="switch-state" id="remote-state"></span>
+		</button>
+		<div id="remote-panel" class="side-panel" hidden>
+			<div id="remote-qr" class="qr" role="img" aria-label="QR"></div>
+			<p id="remote-url" class="muted url"></p>
+			<button id="remote-copy" class="quiet" type="button" data-i18n="copy_link">Copy link</button>
+		</div>
+
 		<div class="side-item">
 			<button class="side-row" type="button" aria-expanded="false" aria-controls="panel-config">
 				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>

@@ -144,7 +144,9 @@ fn handle_menu(app: &AppHandle, id: &str) {
 		}
 		"quit" => {
 			// 先關掉所有終端機，shell 子程序才不會留在背景
-			lock(&ctx.terminals).clear();
+			// 也把遠端頁面從 tailnet 撤下
+			crate::commands::remote_stop(&ctx);
+			ctx.hub.clear();
 			app.exit(0);
 		}
 		other => {
