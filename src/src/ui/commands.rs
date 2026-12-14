@@ -42,6 +42,8 @@ pub struct RemoteRun {
 	task: tauri::async_runtime::JoinHandle<()>,
 	url: String,
 	qr_svg: String,
+	/// True when we turned Tailscale on, so we turn it off again. 是我們開的 Tailscale，關閉時才一起關
+	started_tailscale: bool,
 }
 
 /// 鎖被其他執行緒 panic 弄壞時，資料本身還是好的，照樣取出來用。
@@ -400,6 +402,12 @@ fn remote_start(ctx: &AppCtx) -> Result<(), String> {
 		return Ok(());
 	}
 	let cli = crate::tailscale::find_cli().ok_or_else(|| "tailscale_missing".to_string())?;
+	// Start Tailscale if it is off, and remember it so we only turn off what we turned on.
+	// Tailscale 沒開就幫忙開，並記住，之後只關自己開的。
+	let started_tailscale: bool = crate::tailscale::backend_state(&cli) != "Running";
+	if started_tailscale {
+		crate::tailscale::up(&cli)?;
+	}
 	let identity = crate::tailscale::identity(&cli)?;
 	let owner = crate::remote_auth::hash_owner(&identity.login)?;
 	let shell: String = terminal::pick_shell(&lock(&ctx.config).shell);
@@ -426,7 +434,12 @@ fn remote_start(ctx: &AppCtx) -> Result<(), String> {
 	});
 	let url = format!("https://{}:{}/", identity.dns_name, crate::tailscale::HTTPS_PORT);
 	let qr_svg = qr_svg(&url)?;
-	*lock(&ctx.remote) = Some(RemoteRun { task, url, qr_svg });
+	*lock(&ctx.remote) = Some(RemoteRun {
+		task,
+		url,
+		qr_svg,
+		started_tailscale,
+	});
 	info!("remote access on");
 	Ok(())
 }
@@ -439,6 +452,9 @@ pub fn remote_stop(ctx: &AppCtx) {
 		run.task.abort();
 		if let Some(cli) = crate::tailscale::find_cli() {
 			let _ = crate::tailscale::serve_off(&cli);
+			if run.started_tailscale {
+				let _ = crate::tailscale::down(&cli);
+			}
 		}
 		info!("remote access off");
 	}

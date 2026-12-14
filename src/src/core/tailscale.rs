@@ -132,6 +132,37 @@ pub fn parse_status(json: &str) -> Result<Identity, String> {
 	Ok(Identity { dns_name, login })
 }
 
+/// Backend state such as `Running`, `Stopped`, `NeedsLogin`. Empty when it cannot be read.
+/// 後端狀態，例如 `Running`、`Stopped`、`NeedsLogin`。讀不到時回傳空字串。
+pub fn backend_state(cli: &PathBuf) -> String {
+	let Ok(json) = run(cli, &["status", "--json"]) else {
+		return String::new();
+	};
+	parse_state(&json)
+}
+
+/// Pure part of `backend_state`, testable without Tailscale.
+/// `backend_state` 的純函數部分，不用裝 Tailscale 也能測。
+pub fn parse_state(json: &str) -> String {
+	serde_json::from_str::<Value>(json)
+		.ok()
+		.and_then(|value| value["BackendState"].as_str().map(str::to_string))
+		.unwrap_or_default()
+}
+
+/// Turn Tailscale on. Waits up to 20 s. If the account is signed out this fails with `tailscale_needs_login`.
+/// 開啟 Tailscale，最多等 20 秒。帳號已登出時回傳 `tailscale_needs_login`。
+pub fn up(cli: &PathBuf) -> Result<(), String> {
+	run(cli, &["up", "--timeout=20s"]).map_err(|_| "tailscale_needs_login".to_string())?;
+	Ok(())
+}
+
+/// Turn Tailscale off. The account stays signed in.
+/// 關閉 Tailscale，帳號保持登入。
+pub fn down(cli: &PathBuf) -> Result<(), String> {
+	run(cli, &["down"]).map(|_| ())
+}
+
 /// Read this PC's Tailscale identity.
 /// 讀取這台電腦的 Tailscale 身分。
 pub fn identity(cli: &PathBuf) -> Result<Identity, String> {
@@ -165,6 +196,12 @@ mod tests {
 		let identity = parse_status(json).expect("parse");
 		assert_eq!(identity.dns_name, "pc.tail1234.ts.net");
 		assert_eq!(identity.login, "alice@example.com");
+	}
+
+	#[test]
+	fn state_is_read_or_empty() {
+		assert_eq!(parse_state(r#"{"BackendState":"Stopped"}"#), "Stopped");
+		assert_eq!(parse_state("nope"), "");
 	}
 
 	#[test]
