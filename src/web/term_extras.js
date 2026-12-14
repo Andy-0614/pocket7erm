@@ -168,7 +168,10 @@ window.TermExtras = (function () {
 			return Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
 		}
 		const element = options.element;
-		element.style.touchAction = "pan-y";
+		// none: the browser must not pan or zoom the page, we scroll the history and change the font size ourselves.
+		// none：不讓瀏覽器平移或縮放頁面，歷史捲動與字體大小都由我們處理。
+		element.style.touchAction = "none";
+		let dragRest = 0;
 		element.addEventListener("pointerdown", (event) => {
 			pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
 			if (pointers.size === 2) {
@@ -180,9 +183,20 @@ window.TermExtras = (function () {
 			if (!pointers.has(event.pointerId)) {
 				return;
 			}
+			const previous = pointers.get(event.pointerId);
 			pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
 			if (pointers.size === 2 && startDistance > 0) {
 				setSize((startSize * distance()) / startDistance);
+			} else if (pointers.size === 1 && event.pointerType === "touch") {
+				// One finger drag scrolls the history: finger down = older lines.
+				// 單指拖曳捲動歷史：手指往下拉，看到比較舊的內容。
+				const lineHeight = Math.max(element.clientHeight / term.rows, 1);
+				dragRest += event.clientY - previous.y;
+				const lines = Math.trunc(dragRest / lineHeight);
+				if (lines !== 0) {
+					term.scrollLines(-lines);
+					dragRest -= lines * lineHeight;
+				}
 			}
 		});
 		const release = (event) => pointers.delete(event.pointerId);

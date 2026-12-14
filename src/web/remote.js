@@ -9,7 +9,7 @@ const TEXT = navigator.language.toLowerCase().startsWith("zh")
 	: { live: "connected", ended: "shell ended", lost: "disconnected, reload to reconnect" };
 
 const bar = document.getElementById("bar");
-const term = new Terminal({ cursorBlink: true, fontSize: 14, scrollback: 5000 });
+const term = new Terminal({ cursorBlink: true, fontSize: TermExtras.loadSize(14), scrollback: 5000 });
 const fit = new FitAddon.FitAddon();
 term.loadAddon(fit);
 term.open(document.getElementById("term"));
@@ -42,9 +42,24 @@ socket.addEventListener("message", (event) => {
 socket.addEventListener("close", () => {
 	bar.textContent = TEXT.lost;
 });
-term.onData((keys) => {
+// Shared with the desktop window: key row (Esc, Ctrl, Alt, Fn, arrows) and pinch to change font size.
+// 與桌面視窗共用：功能鍵列（Esc、Ctrl、Alt、Fn、方向鍵）與雙指縮放字體。
+TermExtras.attach({
+	term: term,
+	fit: fit,
+	send: (keys) => {
+		if (socket.readyState === WebSocket.OPEN) {
+			socket.send(`i${keys}`);
+		}
+	},
+	keysEl: document.getElementById("keys"),
+	element: document.getElementById("term"),
+});
+// A new font size changes the grid, so tell the shell.
+// 字體大小改變會讓欄列數變動，要通知 shell。
+term.onResize(() => {
 	if (socket.readyState === WebSocket.OPEN) {
-		socket.send(`i${keys}`);
+		socket.send(`r${term.cols},${term.rows}`);
 	}
 });
 window.addEventListener("resize", sendSize);

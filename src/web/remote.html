@@ -4,21 +4,31 @@
 <html lang="zh-Hant">
 <head>
 	<meta charset="utf-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+	<!-- No page zoom: pinching changes the font size instead. 不讓頁面縮放：雙指改的是字體大小。 -->
+	<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, interactive-widget=resizes-content">
 	<title>pocket7erm</title>
 	<link rel="stylesheet" href="/xterm.css">
 	<style>
 		/* Full-screen terminal on a dark base. 深色底、全螢幕終端機。 */
-		html, body { margin: 0; height: 100%; background: #16161e; }
-		#term { height: 100%; padding: 6px; box-sizing: border-box; }
+		html, body { margin: 0; height: 100%; background: #16161e; touch-action: pan-y; }
+		body { display: flex; flex-direction: column; }
+		#term { flex: 1; min-height: 0; padding: 6px; box-sizing: border-box; }
+		/* Function key row under the terminal. 終端機下方的功能鍵列。 */
+		#keys { flex: none; padding: 6px; background: #1a1b26; border-top: 1px solid #292e42; }
+		.keys-row { display: flex; gap: 6px; }
+		.keys-row button { flex: 1; min-height: 44px; font: 15px monospace; color: #c0caf5; background: #24283b; border: 1px solid #414868; border-radius: 6px; }
+		.keys-row button:active { transform: scale(0.94); }
+		.keys-row button[aria-pressed="true"] { color: #9ece6a; border-color: #9ece6a; }
 		#bar { position: fixed; right: 8px; top: 6px; font: 12px sans-serif; color: #9aa5ce; }
 	</style>
 </head>
 <body>
 	<div id="term"></div>
+	<div id="keys"></div>
 	<div id="bar" role="status"></div>
 	<script src="/xterm.js"></script>
 	<script src="/addon-fit.js"></script>
+	<script src="/term_extras.js"></script>
 	<script src="/remote.js"></script>
 </body>
 </html>

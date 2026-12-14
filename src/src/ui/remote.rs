@@ -38,6 +38,7 @@ const REMOTE_JS: &str = include_str!("../../web/remote.js");
 const XTERM_JS: &str = include_str!("../../web/vendor/xterm.js");
 const XTERM_CSS: &str = include_str!("../../web/vendor/xterm.css");
 const FIT_JS: &str = include_str!("../../web/vendor/addon-fit.js");
+const EXTRAS_JS: &str = include_str!("../../web/term_extras.js");
 
 /// Build the router. 建立路由。
 pub fn router(ctx: Arc<RemoteCtx>) -> Router {
@@ -46,6 +47,7 @@ pub fn router(ctx: Arc<RemoteCtx>) -> Router {
 		.route("/remote.js", get(|| asset(REMOTE_JS, "text/javascript")))
 		.route("/xterm.js", get(|| asset(XTERM_JS, "text/javascript")))
 		.route("/addon-fit.js", get(|| asset(FIT_JS, "text/javascript")))
+		.route("/term_extras.js", get(|| asset(EXTRAS_JS, "text/javascript")))
 		.route("/xterm.css", get(|| asset(XTERM_CSS, "text/css")))
 		.route("/ws", get(socket))
 		.with_state(ctx)
