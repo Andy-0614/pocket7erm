@@ -12,6 +12,15 @@ listen_port = 8080
 #   tailscale serve --bg --https=443 http://127.0.0.1:7777
 control_port = 7777
 
+# 區網模式：同一個 Wi-Fi 的手機不用 Tailscale 也能連。預設關閉。
+# allow_lan = true 時，控制台改綁 0.0.0.0，區網裝置必須帶 lan_token 才能操作。
+# lan_token 留空，程式啟動時會自動產生並寫回這個檔案。
+# 區網是 http 不是 https，token 在網路上是明文，只在信任的家用網路開。
+allow_lan = false
+lan_token = ""
+# 轉發器本身也開放給區網。轉發端口沒有任何驗證，區網裡的任何裝置都能用，請確認網路可信。
+listen_lan = false
+
 # 手機要開的網址，用來產生 QR Code，例如 https://my-pc.my-tailnet.ts.net
 public_url = ""
 

@@ -58,6 +58,13 @@ impl Lang {
 		}
 	}
 
+	pub fn menu_show_lan_qr(self) -> &'static str {
+		match self {
+			Lang::ZhTw => "顯示 QR Code（同一個 Wi-Fi）",
+			Lang::En => "Show QR code (same Wi-Fi)",
+		}
+	}
+
 	pub fn menu_autostart(self) -> &'static str {
 		match self {
 			Lang::ZhTw => "開機自動啟動",
@@ -152,6 +159,7 @@ mod tests {
 			assert!(!lang.menu_users().is_empty());
 			assert!(!lang.menu_open_web().is_empty());
 			assert!(!lang.menu_show_qr().is_empty());
+			assert!(!lang.menu_show_lan_qr().is_empty());
 			assert!(!lang.menu_autostart().is_empty());
 			assert!(!lang.menu_quit().is_empty());
 		}

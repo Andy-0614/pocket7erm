@@ -44,6 +44,11 @@ const I18N = {
 	},
 };
 
+// 區網 QR Code 的網址帶 token，cookie 種好後把它從網址列拿掉，避免留在瀏覽紀錄與截圖裡
+if (location.search.includes("token=")) {
+	history.replaceState(null, "", location.pathname);
+}
+
 let currentLang = pickLanguage();
 let currentState = null;
 

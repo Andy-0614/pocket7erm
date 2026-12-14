@@ -21,6 +21,12 @@ pub struct Config {
 	pub listen_port: u16,
 	/// 網頁控制台端口（只綁 127.0.0.1，對外由 tailscale serve 代理）
 	pub control_port: u16,
+	/// 控制台是否開放給區網（綁 0.0.0.0）。區網連線沒有 Tailscale 身分，一律要帶 lan_token
+	pub allow_lan: bool,
+	/// 轉發器是否開放給區網（綁 0.0.0.0）。轉發端口沒有任何驗證，只在信任的網路開
+	pub listen_lan: bool,
+	/// 區網連線用的 token。allow_lan 開著而這裡是空的，啟動時自動產生並存回檔案
+	pub lan_token: String,
 	/// 手機要開的網址，例如 https://my-pc.tailnet-name.ts.net，用來產生 QR Code
 	pub public_url: String,
 	/// 網頁終端機用的 shell，留空就自動選
@@ -41,6 +47,9 @@ impl Default for Config {
 			language: "auto".to_string(),
 			listen_port: 8080,
 			control_port: 7777,
+			allow_lan: false,
+			listen_lan: false,
+			lan_token: String::new(),
 			public_url: String::new(),
 			shell: String::new(),
 			terminal_enabled: false,
@@ -88,6 +97,11 @@ impl Config {
 		if self.listen_port == self.control_port {
 			return Err(ConfigError::Invalid(
 				"listen_port and control_port must differ".to_string(),
+			));
+		}
+		if self.allow_lan && self.lan_token.trim().len() < 16 {
+			return Err(ConfigError::Invalid(
+				"lan_token must be at least 16 characters when allow_lan is on".to_string(),
 			));
 		}
 		if self.users.is_empty() {
@@ -139,6 +153,17 @@ pub fn default_path() -> PathBuf {
 	PathBuf::from("config.toml")
 }
 
+/// 產生隨機 token：24 個隨機位元組轉成 48 個十六進位字元。
+pub fn generate_token() -> Result<String, ConfigError> {
+	let mut bytes = [0u8; 24];
+	getrandom::fill(&mut bytes).map_err(|error| ConfigError::Io(error.to_string()))?;
+	let mut token = String::with_capacity(48);
+	for byte in bytes {
+		token.push_str(&format!("{byte:02x}"));
+	}
+	Ok(token)
+}
+
 /// 讀設定檔。檔案不存在就寫入預設值再回傳。
 pub fn load(path: &Path) -> Result<Config, ConfigError> {
 	if !path.exists() {
@@ -148,8 +173,13 @@ pub fn load(path: &Path) -> Result<Config, ConfigError> {
 	}
 	let text: String =
 		fs::read_to_string(path).map_err(|error| ConfigError::Io(error.to_string()))?;
-	let config: Config =
+	let mut config: Config =
 		toml::from_str(&text).map_err(|error| ConfigError::Parse(error.to_string()))?;
+	// 開了區網卻沒有 token：自動產生並存回檔案，使用者不用自己想
+	if config.allow_lan && config.lan_token.trim().is_empty() {
+		config.lan_token = generate_token()?;
+		save(path, &config)?;
+	}
 	config.validate()?;
 	Ok(config)
 }
@@ -231,6 +261,33 @@ mod tests {
 		};
 		save(&path, &config).unwrap();
 		assert_eq!(load(&path).unwrap(), config);
+	}
+
+	#[test]
+	fn generated_token_is_long_hex_and_unique() {
+		let first = generate_token().unwrap();
+		let second = generate_token().unwrap();
+		assert_eq!(first.len(), 48);
+		assert!(first.chars().all(|c| c.is_ascii_hexdigit()));
+		assert_ne!(first, second);
+	}
+
+	#[test]
+	fn allow_lan_without_token_is_invalid() {
+		let config = Config {
+			allow_lan: true,
+			..Config::default()
+		};
+		assert!(matches!(config.validate(), Err(ConfigError::Invalid(_))));
+	}
+
+	#[test]
+	fn load_fills_missing_lan_token_and_saves_it() {
+		let path = temp_file("lan_token");
+		fs::write(&path, "allow_lan = true").unwrap();
+		let config = load(&path).unwrap();
+		assert_eq!(config.lan_token.len(), 48);
+		assert_eq!(load(&path).unwrap().lan_token, config.lan_token);
 	}
 
 	#[test]

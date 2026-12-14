@@ -27,7 +27,7 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
 	const url = new URL(event.request.url);
-	if (event.request.method !== "GET" || url.pathname.startsWith("/api/")) {
+	if (event.request.method !== "GET" || url.pathname.startsWith("/api/") || url.searchParams.has("token")) {
 		return;
 	}
 	// 網路優先，失敗才用快取

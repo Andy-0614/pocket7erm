@@ -77,7 +77,7 @@ fn main() {
 	};
 
 	if config_error.is_none() {
-		start_forwarder(&runtime, &state, &proxy, config.listen_port, lang);
+		start_forwarder(&runtime, &state, &proxy, &config, lang);
 		start_web(&runtime, &state, &proxy, &config, lang);
 	}
 	// 設定檔讀不進來時不能存檔，否則會用預設值蓋掉使用者寫壞的檔案
@@ -89,6 +89,7 @@ fn main() {
 	start_state_watcher(&runtime, &state, &proxy, config.clone(), save_path);
 
 	let control_port: u16 = config.control_port;
+	let allow_lan: bool = config.allow_lan;
 	let mut tray_ui: Option<TrayUi> = None;
 	let mut pending_error: Option<String> = config_error;
 
@@ -100,7 +101,7 @@ fn main() {
 		match event {
 			// 系統匣在事件迴圈開始時才建，macOS 要求如此，其他平台也可以
 			Event::NewEvents(StartCause::Init) => {
-				match TrayUi::new(&state.snapshot(), autostart::is_enabled(), lang) {
+				match TrayUi::new(&state.snapshot(), autostart::is_enabled(), lang, allow_lan) {
 					Ok(ui) => {
 						if let Some(message) = pending_error.take() {
 							ui.show_error(&message);
@@ -155,6 +156,9 @@ fn handle_action(action: Action, state: &SharedState, ui: &TrayUi, control_port:
 			}
 		}
 		Action::OpenWeb => tray::open_in_browser(&format!("http://127.0.0.1:{control_port}")),
+		Action::ShowLanQr => {
+			tray::open_in_browser(&format!("http://127.0.0.1:{control_port}/qr?kind=lan"));
+		}
 		Action::ShowQr => tray::open_in_browser(&format!("http://127.0.0.1:{control_port}/qr")),
 		Action::ToggleAutostart => {
 			let target: bool = !autostart::is_enabled();
@@ -173,15 +177,20 @@ fn start_forwarder(
 	runtime: &Runtime,
 	state: &SharedState,
 	proxy: &EventLoopProxy<UserEvent>,
-	port: u16,
+	config: &Config,
 	lang: Lang,
 ) {
+	let port: u16 = config.listen_port;
+	let lan: bool = config.listen_lan;
 	let state: SharedState = Arc::clone(state);
 	let proxy: EventLoopProxy<UserEvent> = proxy.clone();
 	runtime.spawn(async move {
-		match forwarder::bind(port).await {
+		match forwarder::bind(port, lan).await {
 			Ok(listener) => {
-				info!("forwarder listening on 127.0.0.1:{port}");
+				info!(
+					"forwarder listening on {}:{port}",
+					if lan { "0.0.0.0" } else { "127.0.0.1" }
+				);
 				forwarder::serve(listener, state).await;
 			}
 			Err(error) => {
@@ -204,6 +213,9 @@ fn start_web(
 		terminal_enabled: config.terminal_enabled,
 		shell: config.shell.clone(),
 		public_url: config.public_url.clone(),
+		allow_lan: config.allow_lan,
+		lan_token: config.lan_token.clone(),
+		control_port: config.control_port,
 	};
 	let context = WebContext {
 		state: Arc::clone(state),
@@ -211,8 +223,9 @@ fn start_web(
 	};
 	let proxy: EventLoopProxy<UserEvent> = proxy.clone();
 	let port: u16 = config.control_port;
+	let lan: bool = config.allow_lan;
 	runtime.spawn(async move {
-		let listener = match web::bind(port).await {
+		let listener = match web::bind(port, lan).await {
 			Ok(listener) => listener,
 			Err(error) => {
 				let message: String = lang.err_control_port(port, &error.to_string());
@@ -220,7 +233,7 @@ fn start_web(
 				return;
 			}
 		};
-		info!("web console at http://127.0.0.1:{port}");
+		info!("web console on port {port} (LAN access: {lan})");
 		if let Err(error) = web::serve(listener, context).await {
 			let message: String = lang.err_web_stopped(&error.to_string());
 			let _ = proxy.send_event(UserEvent::Fatal(message));

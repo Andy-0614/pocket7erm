@@ -29,6 +29,7 @@ pub enum Action {
 	SelectUser(String),
 	OpenWeb,
 	ShowQr,
+	ShowLanQr,
 	ToggleAutostart,
 	Quit,
 }
@@ -39,6 +40,7 @@ pub struct TrayUi {
 	user_items: Vec<(String, CheckMenuItem)>,
 	open_web_id: MenuId,
 	qr_id: MenuId,
+	lan_qr_id: Option<MenuId>,
 	autostart_item: CheckMenuItem,
 	quit_id: MenuId,
 	lang: Lang,
@@ -53,7 +55,12 @@ enum IconKind {
 }
 
 impl TrayUi {
-	pub fn new(snapshot: &Snapshot, autostart_enabled: bool, lang: Lang) -> Result<TrayUi, String> {
+	pub fn new(
+		snapshot: &Snapshot,
+		autostart_enabled: bool,
+		lang: Lang,
+		allow_lan: bool,
+	) -> Result<TrayUi, String> {
 		let menu = Menu::new();
 
 		let toggle_item = CheckMenuItem::new(lang.menu_toggle(), true, snapshot.enabled, None);
@@ -70,6 +77,7 @@ impl TrayUi {
 		}
 		let open_web = MenuItem::new(lang.menu_open_web(), true, None);
 		let qr_item = MenuItem::new(lang.menu_show_qr(), true, None);
+		let lan_qr_item = MenuItem::new(lang.menu_show_lan_qr(), true, None);
 		let autostart_item =
 			CheckMenuItem::new(lang.menu_autostart(), true, autostart_enabled, None);
 		let quit = MenuItem::new(lang.menu_quit(), true, None);
@@ -87,6 +95,10 @@ impl TrayUi {
 			.map_err(|error| error.to_string())?;
 		menu.append(&open_web).map_err(|error| error.to_string())?;
 		menu.append(&qr_item).map_err(|error| error.to_string())?;
+		if allow_lan {
+			menu.append(&lan_qr_item)
+				.map_err(|error| error.to_string())?;
+		}
 		menu.append(&autostart_item)
 			.map_err(|error| error.to_string())?;
 		menu.append(&separator_c)
@@ -112,6 +124,11 @@ impl TrayUi {
 			user_items,
 			open_web_id: open_web.id().clone(),
 			qr_id: qr_item.id().clone(),
+			lan_qr_id: if allow_lan {
+				Some(lan_qr_item.id().clone())
+			} else {
+				None
+			},
 			autostart_item,
 			quit_id: quit.id().clone(),
 			lang,
@@ -165,6 +182,9 @@ impl TrayUi {
 		}
 		if *id == self.qr_id {
 			return Some(Action::ShowQr);
+		}
+		if self.lan_qr_id.as_ref() == Some(id) {
+			return Some(Action::ShowLanQr);
 		}
 		if *id == *self.autostart_item.id() {
 			return Some(Action::ToggleAutostart);

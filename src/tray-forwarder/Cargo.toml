@@ -49,6 +49,7 @@ tracing = "0.1"
 tracing-subscriber = "0.3"
 serde_json = "1"
 sys-locale = "0.3.2"
+getrandom = "0.4.4"
 
 [profile.release]
 # 優先縮小體積，常駐小工具不需要極限速度
