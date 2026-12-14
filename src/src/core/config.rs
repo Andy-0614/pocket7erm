@@ -346,7 +346,7 @@ mod tests {
 		assert!(
 			fs::read_to_string(&path)
 				.unwrap()
-				.contains("# Tray Forwarder")
+				.contains("# pocket7erm")
 		);
 		let (_, second_run) = load(&path).unwrap();
 		assert!(!second_run);
@@ -359,7 +359,7 @@ mod tests {
 		load(&path).unwrap();
 		save_current_user(&path, "someone").unwrap();
 		let text = fs::read_to_string(&path).unwrap();
-		assert!(text.contains("# Tray Forwarder"));
+		assert!(text.contains("# pocket7erm"));
 		assert!(text.contains("[[users]]"));
 		let (config, _) = load(&path).unwrap();
 		assert_eq!(config.current_user, "someone");
@@ -387,7 +387,7 @@ mod tests {
 		];
 		save_users(&path, &users).unwrap();
 		let text = fs::read_to_string(&path).unwrap();
-		assert!(text.contains("# Tray Forwarder"));
+		assert!(text.contains("# pocket7erm"));
 		assert!(!text.contains("name = \"alice\""));
 		let (config, _) = load(&path).unwrap();
 		assert_eq!(config.users, users);

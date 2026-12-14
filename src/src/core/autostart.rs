@@ -5,7 +5,7 @@ use std::env;
 
 use auto_launch::{AutoLaunch, AutoLaunchBuilder};
 
-const APP_NAME: &str = "tray-forwarder";
+const APP_NAME: &str = "pocket7erm";
 
 fn build() -> Result<AutoLaunch, String> {
 	let exe = env::current_exe().map_err(|error| error.to_string())?;

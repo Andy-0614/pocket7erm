@@ -7,8 +7,9 @@ const { listen } = window.__TAURI__.event;
 
 const I18N = {
 	"zh-tw": {
-		app_title: "轉發器",
+		app_title: "pocket7erm",
 		language: "語言",
+		more: "更多設定",
 		lang_auto: "跟隨系統",
 		state_on: "已開啟",
 		state_off: "已關閉",
@@ -68,8 +69,9 @@ const I18N = {
 		err_generic: "發生錯誤：{code}",
 	},
 	en: {
-		app_title: "Forwarder",
+		app_title: "pocket7erm",
 		language: "Language",
+		more: "More settings",
 		lang_auto: "Auto",
 		state_on: "On",
 		state_off: "Off",

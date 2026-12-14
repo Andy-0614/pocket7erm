@@ -172,7 +172,9 @@ async fn socket(
 		query.cols.unwrap_or(80).clamp(1, 500),
 		query.rows.unwrap_or(24).clamp(1, 500),
 	);
-	upgrade.on_upgrade(move |socket| run(socket, context, size))
+	upgrade
+		.max_message_size(64 * 1024)
+		.on_upgrade(move |socket| run(socket, context, size))
 }
 
 /// 前端傳來的訊息：t = "i" 是輸入（d），t = "r" 是調整大小（c 欄、r 列）。

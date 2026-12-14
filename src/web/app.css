@@ -260,3 +260,23 @@ input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 	text-decoration: underline;
 }
 code.url { display: block; margin: 8px 0; font-family: var(--mono); font-size: 0.85rem; }
+
+/* ---------- 簡化版面：主畫面只留電源、使用者、終端機，其餘收合 ---------- */
+main { gap: 20px; }
+.guide { padding: 8px 14px; }
+.power { grid-template-columns: auto 1fr; justify-items: start; align-items: center; column-gap: 16px; row-gap: 4px; padding-top: 4px; }
+.power-button { width: 112px; gap: 2px; font-size: 0.9rem; }
+.power-button svg { width: 36px; height: 36px; }
+.power .muted, .power .warn { grid-column: 2; }
+.power #target-idle { grid-column: 1 / -1; }
+.fold > summary {
+	min-height: 44px;
+	display: flex;
+	align-items: center;
+	cursor: pointer;
+	font-weight: 600;
+	color: var(--muted);
+}
+.fold > summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.more[open] { display: grid; gap: 24px; }
+.more > section + section { padding-top: 20px; border-top: 1px solid var(--line); }

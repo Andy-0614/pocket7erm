@@ -1,8 +1,8 @@
 {
 	"$schema": "https://schema.tauri.app/config/2",
-	"productName": "Tray Forwarder",
+	"productName": "pocket7erm",
 	"version": "0.1.0",
-	"identifier": "dev.pocket7erm.tray-forwarder",
+	"identifier": "dev.pocket7erm.app",
 	"build": {
 		"frontendDist": "./web"
 	},
@@ -11,7 +11,7 @@
 		"windows": [
 			{
 				"label": "main",
-				"title": "Tray Forwarder",
+				"title": "pocket7erm",
 				"width": 460,
 				"height": 820,
 				"minWidth": 360,

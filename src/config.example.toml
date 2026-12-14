@@ -1,4 +1,4 @@
-# Tray Forwarder 設定檔（第一次啟動時自動產生）。改完存檔，重新啟動程式才會生效。
+# pocket7erm 設定檔（第一次啟動時自動產生）。改完存檔，重新啟動程式才會生效。
 # This is the settings file. Save your changes, then restart the app.
 #
 # 這個程式做什麼：在電腦上開一個「轉發端口」（listen_port）。你的其他程式連到它，
