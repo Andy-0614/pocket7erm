@@ -6,6 +6,11 @@ pub mod autostart;
 pub mod config;
 pub mod forwarder;
 pub mod i18n;
+pub mod line_edit;
+#[cfg(windows)]
+pub mod login_session;
 pub mod platform;
 pub mod state;
 pub mod terminal;
+#[cfg(windows)]
+pub mod winlogon;

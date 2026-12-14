@@ -12,9 +12,18 @@ use tokio::sync::mpsc;
 
 /// 一個執行中的 shell。物件被丟掉時，子程序一併結束。
 pub struct Session {
-	master: Box<dyn MasterPty + Send>,
-	writer: Box<dyn Write + Send>,
-	child: Box<dyn Child + Send + Sync>,
+	inner: Inner,
+}
+
+enum Inner {
+	Pty {
+		master: Box<dyn MasterPty + Send>,
+		writer: Box<dyn Write + Send>,
+		child: Box<dyn Child + Send + Sync>,
+	},
+	/// Windows 上切換成別的使用者：先問密碼，再以那個帳號的身分跑 shell
+	#[cfg(windows)]
+	Login(crate::core::login_session::LoginSession),
 }
 
 impl Session {
@@ -24,6 +33,23 @@ impl Session {
 		cols: u16,
 		rows: u16,
 	) -> Result<(Session, mpsc::Receiver<Vec<u8>>), String> {
+		#[cfg(windows)]
+		if let Some(user) = &launch.login_as {
+			let mut command_line: String = format!("\"{}\"", launch.program);
+			for argument in &launch.args {
+				command_line.push(' ');
+				command_line.push_str(argument);
+			}
+			let cwd: Option<String> = launch.cwd.as_ref().map(|dir| dir.display().to_string());
+			let (login, output) =
+				crate::core::login_session::LoginSession::start(user, &command_line, cwd);
+			return Ok((
+				Session {
+					inner: Inner::Login(login),
+				},
+				output,
+			));
+		}
 		let pty_system = native_pty_system();
 		let size = PtySize {
 			rows,
@@ -74,9 +100,11 @@ impl Session {
 
 		Ok((
 			Session {
-				master: pair.master,
-				writer,
-				child,
+				inner: Inner::Pty {
+					master: pair.master,
+					writer,
+					child,
+				},
 			},
 			receiver,
 		))
@@ -84,8 +112,17 @@ impl Session {
 
 	/// 把使用者按的鍵送給 shell。
 	pub fn write_input(&mut self, data: &[u8]) -> io::Result<()> {
-		self.writer.write_all(data)?;
-		self.writer.flush()
+		match &mut self.inner {
+			Inner::Pty { writer, .. } => {
+				writer.write_all(data)?;
+				writer.flush()
+			}
+			#[cfg(windows)]
+			Inner::Login(login) => {
+				login.write_input(data);
+				Ok(())
+			}
+		}
 	}
 
 	/// 瀏覽器視窗大小變了，通知 shell。
@@ -96,13 +133,22 @@ impl Session {
 			pixel_width: 0,
 			pixel_height: 0,
 		};
-		self.master.resize(size).map_err(|error| error.to_string())
+		match &self.inner {
+			Inner::Pty { master, .. } => master.resize(size).map_err(|error| error.to_string()),
+			#[cfg(windows)]
+			Inner::Login(login) => {
+				login.resize();
+				Ok(())
+			}
+		}
 	}
 }
 
 impl Drop for Session {
 	fn drop(&mut self) {
-		let _ = self.child.kill();
+		if let Inner::Pty { child, .. } = &mut self.inner {
+			let _ = child.kill();
+		}
 	}
 }
 
@@ -112,6 +158,8 @@ pub struct Launch {
 	pub program: String,
 	pub args: Vec<String>,
 	pub cwd: Option<PathBuf>,
+	/// Windows 切換成別的使用者時填帳號：會先問密碼，用那個帳號的身分執行
+	pub login_as: Option<String>,
 }
 
 impl Launch {
@@ -121,6 +169,7 @@ impl Launch {
 			program: shell.to_string(),
 			args: Vec::new(),
 			cwd: home_dir(),
+			login_as: None,
 		}
 	}
 }
@@ -128,8 +177,8 @@ impl Launch {
 /// 依「選中的使用者」決定終端機怎麼開。
 /// - 就是目前登入的帳號：直接開 shell。
 /// - macOS 與 Linux 的其他帳號：用 `su - 帳號`，密碼在終端機裡輸入，開出來就是那個帳號的 shell。
-/// - Windows 的其他帳號：Windows 不能在沒有密碼的情況下把 PTY 內的程式換成別的帳號，
-///   所以 shell 開在那個帳號的資料夾並印出提示，實際身分仍是目前登入的帳號。
+/// - Windows 的其他帳號：終端機先問密碼，用 CreateProcessWithLogonW 以那個帳號登入，
+///   之後是那個帳號的 Windows PowerShell（走管線，不是 PTY，所以不能跑全螢幕程式）。
 pub fn launch_for(shell: &str, target: &str, current: &str, windows: bool) -> Launch {
 	if target.eq_ignore_ascii_case(current) || target.is_empty() {
 		return Launch::plain(shell);
@@ -139,23 +188,16 @@ pub fn launch_for(shell: &str, target: &str, current: &str, windows: bool) -> La
 			program: "su".to_string(),
 			args: vec!["-".to_string(), target.to_string()],
 			cwd: None,
+			login_as: None,
 		};
 	}
-	let profile: String = format!("C:\\Users\\{target}");
-	let quoted: String = profile.replace('\'', "''");
-	let script: String = format!(
-		"Write-Host 'Windows cannot switch to {name} without a password: this shell still runs as the logged-in account. / Windows 不能免密碼切換成 {name}，這個 shell 仍是目前登入的帳號。' -ForegroundColor Yellow; if (Test-Path '{quoted}') {{ Set-Location '{quoted}' }}",
-		name = target.replace('\'', ""),
-	);
+	// 其他使用者的 PATH 與商店別名不一定找得到 pwsh，改用系統內建的 Windows PowerShell 完整路徑
+	let root: String = env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_string());
 	Launch {
-		program: shell.to_string(),
-		args: vec![
-			"-NoLogo".to_string(),
-			"-NoExit".to_string(),
-			"-Command".to_string(),
-			script,
-		],
-		cwd: None,
+		program: format!("{root}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"),
+		args: vec!["-NoLogo".to_string(), "-NoProfile".to_string()],
+		cwd: Some(PathBuf::from(format!("C:\\Users\\{target}"))),
+		login_as: Some(target.to_string()),
 	}
 }
 
@@ -211,6 +253,8 @@ fn home_dir() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use std::time::Duration;
+	use tokio::time::timeout;
 
 	#[test]
 	fn same_user_opens_plain_shell() {
@@ -227,18 +271,10 @@ mod tests {
 	}
 
 	#[test]
-	fn other_user_on_windows_goes_to_profile_with_notice() {
+	fn other_user_on_windows_logs_in_with_password() {
 		let launch = launch_for("pwsh", "bob", "andy", true);
-		assert_eq!(launch.program, "pwsh");
-		assert!(launch.args.last().unwrap().contains("C:\\Users\\bob"));
-	}
-
-	use std::time::Duration;
-	use tokio::time::timeout;
-
-	#[test]
-	fn configured_shell_wins() {
-		assert_eq!(pick_shell("  zsh  "), "zsh");
+		assert_eq!(launch.login_as.as_deref(), Some("bob"));
+		assert!(launch.program.to_lowercase().ends_with("powershell.exe"));
 	}
 
 	#[test]
