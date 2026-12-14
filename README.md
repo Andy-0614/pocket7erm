@@ -15,6 +15,7 @@ A small Windows tray app that gives your PC a persistent shell (PowerShell on Wi
 - **Persistent shells.** One shell per user name. Close the window or lose the connection and the shell keeps running; reconnect and the screen comes back.
 - **Phone access through Tailscale.** The app listens only on `127.0.0.1`. `tailscale serve` adds HTTPS. Only the Tailscale account that owns the PC gets in. No token, no password, no open port. Scan the QR code in the sidebar to connect.
 - **Off by default.** Remote access is off every time the app starts.
+- **Real terminal.** Full-screen programs like vim and nano work, on the desktop and on the phone.
 - **Phone-friendly terminal.** Key row (Esc, Ctrl, Alt, Fn, arrows), pinch to change the font size, drag to scroll history.
 - **Command history.** Typed commands are kept for 3 days by default (0 to 365, adjustable in the sidebar). Lines that look like secrets (password, token, api key) are never saved.
 - **Your own shell, native.** It is the real shell, not an emulation. On PowerShell the syntax colors come from PSReadLine itself, in a soft pastel theme, and nothing is written to your profile.
@@ -49,6 +50,7 @@ MIT, see [LICENSE](LICENSE). Bundled fonts and libraries keep their own licenses
 - **常駐 shell。** 每個使用者名稱一個 shell。關視窗或斷線後 shell 繼續跑，重新連上畫面會回來。
 - **經 Tailscale 用手機連。** 程式只聽 `127.0.0.1`，由 `tailscale serve` 提供 HTTPS。只有擁有這台電腦的 Tailscale 帳號能進，沒有 token、沒有密碼、不開對外連接埠。掃側邊欄的 QR Code 就能連。
 - **預設關閉。** 每次啟動程式，遠端都是關的。
+- **真的終端機。** vim、nano 這類全螢幕程式都能用，桌面和手機都一樣。
 - **適合手機的終端機。** 功能鍵列（Esc、Ctrl、Alt、Fn、方向鍵）、雙指改字體大小、拖曳捲動歷史。
 - **指令紀錄。** 打過的指令預設保留 3 天（0 到 365，可在側邊欄調整）。看起來像密碼的行（password、token、api key）一律不存。
 - **用你自己的 shell，原生的。** 是真的 shell，不是模擬。PowerShell 的語法顏色由 PSReadLine 自己處理，套柔和粉彩主題，不會改你的 profile。

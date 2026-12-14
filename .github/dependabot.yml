@@ -1,0 +1,12 @@
+# Keep dependencies and workflow actions up to date, one pull request per update, once a week.
+# 讓相依套件與流程用到的 actions 保持最新，每週一次，每個更新一個 pull request。
+version: 2
+updates:
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
