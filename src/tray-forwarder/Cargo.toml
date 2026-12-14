@@ -1,0 +1,63 @@
+# rust 1.96 + tray-icon 0.28 + tao 0.38 + axum 0.8 + tokio 1.54
+
+[package]
+# 套件名稱，也是編譯出來的執行檔名稱（tray-forwarder.exe）
+name = "tray-forwarder"
+version = "0.1.0"
+# 2024 是目前的 edition，新專案直接用
+edition = "2024"
+# 最低需要的 rustc 版本，太舊的編譯器會直接報錯而不是亂編
+rust-version = "1.96"
+description = "系統匣轉發器：一鍵開關、切換使用者、轉發到本機端口，透過 Tailscale 用網頁操作"
+
+[dependencies]
+# --- 系統匣 ---
+# 系統匣圖示與選單
+tray-icon = "0.28"
+# 事件迴圈，tray-icon 需要它跑在主執行緒
+tao = "0.38"
+# 把 png 解成像素給匣圖示用；只開 png，不拉其他格式
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+# --- 非同步與網路 ---
+# 非同步執行環境；只開需要的功能，不用 "full"，縮小執行檔
+tokio = { version = "1.54", features = ["rt-multi-thread", "net", "io-util", "sync", "macros", "time"] }
+# 網頁伺服器；ws 功能提供 WebSocket，網頁終端機要用
+axum = { version = "0.8", features = ["ws"] }
+# 中介層；gzip 壓縮靜態檔，手機載入更快
+tower-http = { version = "0.7", features = ["compression-gzip"] }
+# 串流工具，WebSocket 收發要用 StreamExt、SinkExt
+futures-util = "0.3"
+
+# --- 終端機 ---
+# 開 PTY（Windows 用 ConPTY），讓子程序以為自己在真的終端機裡
+portable-pty = "0.9"
+
+# --- 前端與設定 ---
+# 把 web/ 資料夾嵌進執行檔
+rust-embed = "8.14"
+# 設定檔序列化
+serde = { version = "1.0", features = ["derive"] }
+toml = "1.2"
+
+# --- 小功能 ---
+# 開機自啟
+auto-launch = "0.6"
+# 產生 QR Code，給手機掃
+qrcode = "0.15"
+# 取得本機 Tailscale 與區網 IP
+local-ip-address = "0.6"
+
+# --- 日誌 ---
+tracing = "0.1"
+tracing-subscriber = "0.3"
+
+[profile.release]
+# 優先縮小體積，常駐小工具不需要極限速度
+opt-level = "s"
+# 連結時優化，再縮小一些
+lto = true
+# 只用一個編譯單元，優化更徹底
+codegen-units = 1
+# 移除除錯符號
+strip = true
