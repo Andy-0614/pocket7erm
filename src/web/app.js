@@ -15,8 +15,6 @@ const I18N = {
 		state_off: "已關閉",
 		on: "開",
 		off: "關",
-		target_on: "轉發中 → 127.0.0.1:{port}",
-		target_off: "目前沒有在轉發",
 		target_idle: "目標端口 {port} 目前沒有程式在監聽，連進來會被直接斷線。請先啟動你要轉發的服務。",
 		terminal_user: "終端機身分：{name}",
 		guide_title: "第一次使用？看這裡",
@@ -43,14 +41,13 @@ const I18N = {
 		web_regen_done: "已換新，舊連結失效",
 		web_secret: "連結含有秘密 token，只給信任的人。",
 		terminal: "終端機",
-		terminal_hint: "在這個視窗裡直接操作這台電腦的 shell。",
-		terminal_open: "開啟終端機",
-		terminal_close: "關閉",
+		terminal_hint: "點上面的使用者分頁，開啟他的終端機。",
 		terminal_ended: "終端機已結束",
 		cancel: "取消",
 		settings: "設定",
 		add_name: "使用者",
 		config_title: "設定檔",
+		link_title: "連結",
 		autostart: "開機自動啟動",
 		open_config: "開啟設定檔",
 		err_unknown_user: "找不到這個使用者",
@@ -74,8 +71,6 @@ const I18N = {
 		state_off: "Off",
 		on: "ON",
 		off: "OFF",
-		target_on: "Forwarding → 127.0.0.1:{port}",
-		target_off: "Not forwarding",
 		target_idle: "Nothing is listening on target port {port}, so connections are dropped. Start the service you want to forward first.",
 		terminal_user: "Terminal user: {name}",
 		guide_title: "First time? Start here",
@@ -102,14 +97,13 @@ const I18N = {
 		web_regen_done: "Link renewed, the old one is dead",
 		web_secret: "The link contains a secret token. Only share it with people you trust.",
 		terminal: "Terminal",
-		terminal_hint: "A shell on this computer, right in this window.",
-		terminal_open: "Open terminal",
-		terminal_close: "Close",
+		terminal_hint: "Click a user tab above to open that user's terminal.",
 		terminal_ended: "Terminal ended",
 		cancel: "Cancel",
 		settings: "Settings",
 		add_name: "User",
 		config_title: "Config file",
+		link_title: "Link",
 		autostart: "Start at login",
 		open_config: "Open config file",
 		err_unknown_user: "Unknown user",
@@ -231,7 +225,7 @@ function renderUsers(state) {
 		port.className = "port";
 		port.textContent = ":" + user.target_port;
 		pick.append(name, port);
-		pick.addEventListener("click", () => call("select_user", { name: user.name }, pick));
+		pick.addEventListener("click", () => onPick(user.name, pick));
 
 		const remove = document.createElement("button");
 		remove.type = "button";
@@ -244,6 +238,21 @@ function renderUsers(state) {
 
 		item.append(pick, remove);
 		box.append(item);
+	}
+}
+
+/** Clicking a tab selects that user and opens its terminal. If the shell has ended, a click reopens it. */
+/** 點分頁：選中該使用者並開啟他的終端機。shell 已結束時，再點一次就重開。 */
+async function onPick(name, button) {
+	const result = await call("select_user", { name: name }, button);
+	if (!result) {
+		return;
+	}
+	if (terminal && terminalEnded) {
+		closeTerminal();
+	}
+	if (!terminal) {
+		openTerminal();
 	}
 }
 
@@ -281,7 +290,6 @@ function render(state) {
 			port = user.target_port;
 		}
 	}
-	$("target").textContent = state.enabled && port !== null ? t("target_on", { port: port }) : t("target_off");
 	const idle = $("target-idle");
 	idle.hidden = !(state.enabled && port !== null && !state.target_listening);
 	idle.textContent = idle.hidden ? "" : t("target_idle", { port: port });
@@ -402,8 +410,11 @@ let terminal = null;
 let fitAddon = null;
 let terminalId = null;
 let terminalUser = null;
+let terminalEnded = false;
+let autoOpened = false;
 
 function openTerminal() {
+	terminalEnded = false;
 	terminalUser = view ? view.current_user : null;
 	$("terminal-user").textContent = t("terminal_user", { name: terminalUser || "" });
 	$("terminal-wrap").hidden = false;
@@ -449,6 +460,7 @@ function openTerminal() {
 	channel.onmessage = (data) => {
 		const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : Uint8Array.from(data);
 		if (bytes.length === 0) {
+			terminalEnded = true;
 			terminal.write("\r\n" + t("terminal_ended") + "\r\n");
 			return;
 		}
@@ -516,13 +528,28 @@ function closeTerminal() {
 	$("terminal-empty").hidden = false;
 }
 
-function setDrawer(open) {
-	$("drawer").hidden = !open;
-	$("settings-open").setAttribute("aria-expanded", String(open));
+function setSidebar(open) {
+	$("sidebar").hidden = !open;
+	$("scrim").hidden = !open;
+	$("menu-open").setAttribute("aria-expanded", String(open));
 	if (open) {
-		$("settings-close").focus();
+		$("menu-close").focus();
 	} else {
-		$("settings-open").focus();
+		$("menu-open").focus();
+	}
+}
+
+/** Only one settings row is open at a time, so nothing needs scrolling. */
+/** 設定列一次只展開一個，所以不用捲動。 */
+function toggleRow(row) {
+	const open = row.getAttribute("aria-expanded") !== "true";
+	for (const other of document.querySelectorAll(".side-row[aria-controls]")) {
+		other.setAttribute("aria-expanded", "false");
+		$(other.getAttribute("aria-controls")).hidden = true;
+	}
+	if (open) {
+		row.setAttribute("aria-expanded", "true");
+		$(row.getAttribute("aria-controls")).hidden = false;
 	}
 }
 
@@ -534,22 +561,24 @@ function setAddPop(open) {
 	}
 }
 
-$("settings-open").addEventListener("click", () => setDrawer($("drawer").hidden));
-$("settings-close").addEventListener("click", () => setDrawer(false));
+$("menu-open").addEventListener("click", () => setSidebar($("sidebar").hidden));
+$("menu-close").addEventListener("click", () => setSidebar(false));
+$("scrim").addEventListener("click", () => setSidebar(false));
+for (const row of document.querySelectorAll(".side-row[aria-controls]")) {
+	row.addEventListener("click", () => toggleRow(row));
+}
 $("add-open").addEventListener("click", () => setAddPop($("add-form").hidden));
 document.addEventListener("keydown", (event) => {
 	if (event.key !== "Escape") {
 		return;
 	}
-	if (!$("drawer").hidden) {
-		setDrawer(false);
+	if (!$("sidebar").hidden) {
+		setSidebar(false);
 	} else if (!$("add-form").hidden) {
 		setAddPop(false);
 	}
 });
 
-$("terminal-open").addEventListener("click", openTerminal);
-$("terminal-close").addEventListener("click", closeTerminal);
 window.addEventListener("resize", () => {
 	if (fitAddon && terminal) {
 		fitAddon.fit();
@@ -557,6 +586,17 @@ window.addEventListener("resize", () => {
 });
 
 // ---------- 啟動 ----------
+
+/** Open the current user's terminal once, but only while the window is visible (not hidden in the tray). */
+/** 只開一次目前使用者的終端機，而且只在視窗看得到時開（藏在系統匣時不開）。 */
+function autoOpenTerminal() {
+	if (autoOpened || terminal || !view || document.visibilityState !== "visible") {
+		return;
+	}
+	autoOpened = true;
+	openTerminal();
+}
+document.addEventListener("visibilitychange", autoOpenTerminal);
 
 setInterval(async () => {
 	try {
@@ -569,5 +609,6 @@ setInterval(async () => {
 async function start() {
 	await listen("view-changed", (event) => render(event.payload));
 	render(await invoke("get_view"));
+	autoOpenTerminal();
 }
 start().catch((error) => showMessage(messageFor(error)));

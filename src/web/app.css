@@ -75,9 +75,9 @@ select, input {
 
 /* Top bar: name, power, where traffic goes, settings. */
 /* 頂端列：名稱、電源、流量去向、設定。 */
-.top { display: flex; align-items: center; gap: 12px; padding: 6px 12px 6px 16px; border-bottom: 1px solid var(--line); }
-.top h1 { margin: 0; font-size: 1rem; font-weight: 700; }
-.target { flex: 1; margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-family: var(--mono); font-size: 0.85rem; }
+.top { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; border-bottom: 1px solid var(--line); }
+.top h1 { margin: 0; font-size: 1.1rem; font-weight: 700; }
+.top .power { margin-left: auto; }
 
 .power { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; color: var(--muted); }
 .power[aria-pressed="true"] { border-color: var(--green); color: var(--green); }
@@ -89,9 +89,9 @@ select, input {
 .tab-list::-webkit-scrollbar { display: none; }
 .tab-item { display: flex; flex: none; align-items: center; border: 1px solid transparent; border-bottom: 0; border-radius: var(--radius) var(--radius) 0 0; }
 .tab-item[data-active="true"] { background: var(--surface); border-color: var(--line); }
-.tab { display: flex; align-items: baseline; gap: 8px; min-height: 40px; padding: 0 8px 0 14px; background: transparent; border: 0; color: var(--muted); }
+.tab { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px 0 14px; line-height: 1; background: transparent; border: 0; color: var(--muted); }
 .tab[aria-selected="true"] { color: var(--text); font-weight: 600; }
-.tab .port { font-family: var(--mono); font-size: 0.8rem; }
+.tab .port { font-family: var(--mono); font-size: 0.8rem; line-height: 1; }
 .tab-remove { min-height: 40px; min-width: 32px; padding: 0 6px; background: transparent; border: 0; color: var(--muted); font-size: 0.85rem; }
 .tab-remove[data-armed="true"] { color: var(--red); }
 
@@ -113,46 +113,62 @@ select, input {
 .message { min-height: 0; margin: 0; padding: 0 16px; color: var(--red); font-size: 0.9rem; }
 .message:not(:empty) { padding: 6px 16px; border-top: 1px solid var(--line); }
 
-/* Settings drawer slides over the right side. */
-/* 設定抽屜從右側蓋上來。 */
-.drawer {
+/* Settings sidebar slides in from the left. Rows are icon + text, one panel open at a time. */
+/* 設定側邊欄從左邊滑出來。每列是 icon 加文字，一次只展開一個。 */
+.scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); }
+.sidebar {
 	position: fixed;
 	top: 0;
-	right: 0;
+	left: 0;
 	bottom: 0;
-	width: min(380px, 100%);
-	display: grid;
-	align-content: start;
-	gap: 16px;
-	padding: 12px 16px 24px;
+	width: min(320px, 100%);
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 6px 8px 16px;
 	overflow-y: auto;
 	background: var(--bg);
-	border-left: 1px solid var(--line);
-	box-shadow: -8px 0 24px rgba(0, 0, 0, 0.4);
-	animation: drawer-in 0.18s ease-out;
+	border-right: 1px solid var(--line);
+	animation: side-in 0.18s ease-out;
 }
-@keyframes drawer-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
-.drawer-head { display: flex; align-items: center; justify-content: space-between; }
-.drawer h2 { margin: 0; font-size: 1rem; }
-.drawer h3 { margin: 0 0 8px; font-size: 0.9rem; color: var(--muted); font-weight: 600; }
-.group { padding-top: 16px; border-top: 1px solid var(--line); }
-.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.actions { display: flex; gap: 8px; margin-top: 8px; }
+@keyframes side-in { from { transform: translateX(-24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.side-head { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; }
+.side-head h2 { margin: 0; font-size: 1rem; }
 
-.switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; margin-bottom: 8px; text-align: left; }
+.side-row {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	width: 100%;
+	min-height: 48px;
+	padding: 0 12px;
+	background: transparent;
+	border: 0;
+	border-radius: var(--radius);
+	color: var(--muted);
+	text-align: left;
+}
+.side-row:hover, .side-row[aria-expanded="true"] { color: var(--text); background: var(--surface); }
+.side-label { flex: 1; min-width: 0; }
+.chevron { flex: none; transition: transform 0.15s ease; }
+.side-row[aria-expanded="true"] .chevron { transform: rotate(180deg); }
+.side-panel { display: grid; gap: 10px; padding: 8px 12px 14px 46px; }
+.side-panel select { width: 100%; }
+
+.switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; }
 .switch-state { flex: none; min-width: 3.2em; padding: 0 10px; text-align: center; font-family: var(--mono); font-size: 0.85rem; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); }
+.switch[aria-checked="true"], .switch-row[aria-checked="true"] { color: var(--text); }
 .switch[aria-checked="true"] { border-color: var(--green); }
-.switch[aria-checked="true"] .switch-state { color: var(--green); border-color: var(--green); }
+.switch[aria-checked="true"] .switch-state, .switch-row[aria-checked="true"] .switch-state { color: var(--green); border-color: var(--green); }
 
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .link { display: block; padding: 10px 12px; color: var(--blue); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); font-family: var(--mono); font-size: 0.8rem; word-break: break-all; }
-
-.guide { padding: 8px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
-.guide summary { min-height: 36px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
-.guide ol { margin: 6px 0 4px; padding-left: 1.3em; display: grid; gap: 6px; color: var(--muted); }
+.guide-list { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; color: var(--muted); }
 
 [hidden] { display: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
 	button { transition: none; }
-	.drawer { animation: none; }
+	.sidebar { animation: none; }
+	.chevron { transition: none; }
 }
