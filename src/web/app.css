@@ -178,7 +178,7 @@ select, input {
 .side-panel[hidden], .side-panel-group[hidden] { display: none; }
 .side-panel-group { display: grid; gap: 10px; }
 /* QR needs a light background to scan, whatever the theme. QR 要淺色底才掃得到，不管主題。 */
-.qr { width: 200px; max-width: 100%; background: #fff; border-radius: 4px; }
+.qr { width: 200px; max-width: 100%; margin-top: 14px; padding: 6px; box-sizing: border-box; background: #fff; border-radius: 10px; }
 .qr svg { display: block; width: 100%; height: auto; }
 
 .switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; }

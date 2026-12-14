@@ -1,0 +1,73 @@
+# Build installers for Windows, macOS and Linux when a version tag (v*) is pushed, publish them as a
+# GitHub release, then attach SHA256SUMS.txt so users can verify what they download.
+# 推送版本標籤（v*）時，在 Windows、macOS、Linux 編譯安裝檔，發布成 GitHub release，
+# 再附上 SHA256SUMS.txt，讓使用者能驗證下載的檔案。
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+# Nothing gets write access unless a job asks for it. 預設沒有任何寫入權限，要用的 job 自己申請。
+permissions: {}
+
+jobs:
+  build:
+    # Needs to create the release and upload files. 要建立 release 並上傳檔案。
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux packages (Tauri needs them) / Linux 系統套件（Tauri 需要）
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev build-essential
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src
+
+      - name: Tauri CLI / Tauri 命令列工具
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - name: Build and publish / 編譯並發布
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: src
+          tauriScript: cargo tauri
+          tagName: ${{ github.ref_name }}
+          releaseName: pocket7erm ${{ github.ref_name }}
+          releaseBody: |
+            Installers for Windows, macOS and Linux. Check the file against SHA256SUMS.txt before installing (see docs/install.md).
+            Windows、macOS、Linux 的安裝檔。安裝前請用 SHA256SUMS.txt 核對檔案（見 docs/install.md）。
+          releaseDraft: false
+          prerelease: false
+
+  checksums:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Write SHA256SUMS.txt / 產生 SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir assets
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir assets
+          cd assets
+          sha256sum * > ../SHA256SUMS.txt
+          cat ../SHA256SUMS.txt
+          gh release upload "$TAG" ../SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
