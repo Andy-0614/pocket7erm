@@ -5,6 +5,19 @@
 "use strict";
 
 window.TermExtras = (function () {
+	// Shared look of the terminal, so the window and the phone page match.
+	// 終端機共用外觀，視窗與手機頁面才會一致。
+	const FONT_FAMILY = '"Annotation Mono", "jf-openhuninn", ui-monospace, Consolas, monospace';
+	const THEME = {
+		background: "#1d1824",
+		foreground: "#f4e9ee",
+		cursor: "#ffb3c6",
+		selectionBackground: "#5a4a6a",
+		black: "#2f2738", red: "#ff9aa2", green: "#b5ead7", yellow: "#ffe5b4",
+		blue: "#a0c4ff", magenta: "#e0b0ff", cyan: "#9bf6ff", white: "#f4e9ee",
+		brightBlack: "#786c82", brightRed: "#ffb3ba", brightGreen: "#c9f5e3", brightYellow: "#fff1cf",
+		brightBlue: "#bdd5ff", brightMagenta: "#ecc9ff", brightCyan: "#c1fbff", brightWhite: "#ffffff",
+	};
 	const SIZE_KEY = "term_font_size";
 	const MIN_SIZE = 8;
 	const MAX_SIZE = 32;
@@ -76,6 +89,14 @@ window.TermExtras = (function () {
 	function attach(options) {
 		const term = options.term;
 		const fit = options.fit;
+		// Fonts load after the terminal is created: nudge the size so it measures the real glyphs again.
+		// 字體比終端機晚載入：輕推一下字體大小，讓它用真的字形重新量測。
+		document.fonts.ready.then(() => {
+			const size = term.options.fontSize;
+			term.options.fontSize = size + 1;
+			term.options.fontSize = size;
+			fit.fit();
+		});
 		const state = { ctrl: false, alt: false, fn: false };
 		const modButtons = [];
 
@@ -214,5 +235,5 @@ window.TermExtras = (function () {
 		);
 	}
 
-	return { attach: attach, loadSize: loadSize, csiSequence: csiSequence };
+	return { attach: attach, loadSize: loadSize, csiSequence: csiSequence, fontFamily: FONT_FAMILY, theme: THEME };
 })();

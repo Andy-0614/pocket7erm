@@ -9,7 +9,13 @@ const TEXT = navigator.language.toLowerCase().startsWith("zh")
 	: { live: "connected", ended: "shell ended", lost: "disconnected, reload to reconnect" };
 
 const bar = document.getElementById("bar");
-const term = new Terminal({ cursorBlink: true, fontSize: TermExtras.loadSize(14), scrollback: 5000 });
+const term = new Terminal({
+	cursorBlink: true,
+	fontSize: TermExtras.loadSize(14),
+	scrollback: 5000,
+	fontFamily: TermExtras.fontFamily,
+	theme: TermExtras.theme,
+});
 const fit = new FitAddon.FitAddon();
 term.loadAddon(fit);
 term.open(document.getElementById("term"));

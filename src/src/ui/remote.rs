@@ -39,6 +39,8 @@ const XTERM_JS: &str = include_str!("../../web/vendor/xterm.js");
 const XTERM_CSS: &str = include_str!("../../web/vendor/xterm.css");
 const FIT_JS: &str = include_str!("../../web/vendor/addon-fit.js");
 const EXTRAS_JS: &str = include_str!("../../web/term_extras.js");
+const MONO_FONT: &[u8] = include_bytes!("../../web/vendor/fonts/AnnotationMono-VF.ttf");
+const CJK_FONT: &[u8] = include_bytes!("../../web/vendor/fonts/jf-openhuninn-2.1.ttf");
 
 /// Build the router. 建立路由。
 pub fn router(ctx: Arc<RemoteCtx>) -> Router {
@@ -49,6 +51,8 @@ pub fn router(ctx: Arc<RemoteCtx>) -> Router {
 		.route("/addon-fit.js", get(|| asset(FIT_JS, "text/javascript")))
 		.route("/term_extras.js", get(|| asset(EXTRAS_JS, "text/javascript")))
 		.route("/xterm.css", get(|| asset(XTERM_CSS, "text/css")))
+		.route("/fonts/AnnotationMono-VF.ttf", get(|| font(MONO_FONT)))
+		.route("/fonts/jf-openhuninn-2.1.ttf", get(|| font(CJK_FONT)))
 		.route("/ws", get(socket))
 		.with_state(ctx)
 }
@@ -106,6 +110,17 @@ async fn asset(body: &'static str, mime: &'static str) -> Response {
 	// Assets are public code, the page itself is behind the owner check.
 	// 靜態檔是公開程式碼；頁面本身才有擁有者檢查。
 	secured(([(header::CONTENT_TYPE, mime)], body).into_response())
+}
+
+/// Fonts are public and big, so let the phone cache them for a week.
+/// 字體是公開的又很大，讓手機快取一週。
+async fn font(bytes: &'static [u8]) -> Response {
+	let mut response = secured(([(header::CONTENT_TYPE, "font/ttf")], bytes).into_response());
+	response.headers_mut().insert(
+		header::CACHE_CONTROL,
+		HeaderValue::from_static("public, max-age=604800, immutable"),
+	);
+	response
 }
 
 async fn socket(
@@ -206,9 +221,10 @@ mod tests {
 		}
 		request.push_str("\r\n");
 		stream.write_all(request.as_bytes()).await.expect("write");
-		let mut answer = String::new();
-		stream.read_to_string(&mut answer).await.expect("read");
-		answer
+		// Bytes, because a font is binary. 用位元組讀，因為字體是二進位。
+		let mut answer: Vec<u8> = Vec::new();
+		stream.read_to_end(&mut answer).await.expect("read");
+		String::from_utf8_lossy(&answer).to_string()
 	}
 
 	async fn start() -> u16 {
@@ -241,6 +257,9 @@ mod tests {
 		assert!(stranger.starts_with("HTTP/1.1 403"), "{stranger}");
 		let rebound = fetch(port, "/", "evil.com", Some("owner@example.com")).await;
 		assert!(rebound.starts_with("HTTP/1.1 403"), "{rebound}");
+		let font = fetch(port, "/fonts/AnnotationMono-VF.ttf", host, Some("owner@example.com")).await;
+		assert!(font.starts_with("HTTP/1.1 200"), "{}", &font[..font.len().min(200)]);
+		assert!(font.to_lowercase().contains("max-age=604800"));
 		let socket = fetch(port, "/ws", host, Some("mallory@example.com")).await;
 		assert!(socket.starts_with("HTTP/1.1 403"), "{socket}");
 	}

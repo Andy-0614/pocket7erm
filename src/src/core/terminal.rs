@@ -193,13 +193,47 @@ fn cwd_report_args(shell: &str) -> Vec<String> {
 	if name != "pwsh" && name != "powershell" {
 		return Vec::new();
 	}
-	let script: &str = "$global:__p7=$function:prompt; function global:prompt { $e=[char]27; ($e+']9;9;'+$PWD.ProviderPath+$e+'\\') + (& $global:__p7) }";
+	let script: String = format!(
+		"{} $global:__p7=$function:prompt; function global:prompt {{ $e=[char]27; ($e+']9;9;'+$PWD.ProviderPath+$e+'\\') + (& $global:__p7) }}",
+		pastel_colors_script()
+	);
 	vec![
 		"-NoLogo".to_string(),
 		"-NoExit".to_string(),
 		"-Command".to_string(),
-		script.to_string(),
+		script,
 	]
+}
+
+/// PowerShell does its own syntax highlighting (PSReadLine) while you type. We only choose the colors,
+/// a soft pastel set, so the shell stays native. Wrapped in try so an old PSReadLine never stops the shell.
+/// PowerShell 打字時自己做語法上色（PSReadLine）。我們只挑顏色（柔和粉彩），shell 仍是原生的。
+/// 包在 try 裡，舊版 PSReadLine 不支援時也不會讓 shell 起不來。
+fn pastel_colors_script() -> String {
+	// (PSReadLine token, red, green, blue). Pink commands, lavender parameters, mint strings.
+	// （PSReadLine 的項目, 紅, 綠, 藍）。指令粉紅、參數薰衣草紫、字串薄荷綠。
+	let palette: [(&str, u8, u8, u8); 12] = [
+		("Command", 255, 179, 198),
+		("Parameter", 195, 177, 225),
+		("String", 181, 234, 215),
+		("Number", 255, 216, 168),
+		("Variable", 160, 196, 255),
+		("Operator", 244, 233, 238),
+		("Keyword", 224, 176, 255),
+		("Comment", 157, 143, 165),
+		("Type", 255, 229, 180),
+		("Member", 160, 196, 255),
+		("InlinePrediction", 120, 108, 130),
+		("Error", 255, 154, 162),
+	];
+	let mut entries: Vec<String> = Vec::new();
+	for (token, red, green, blue) in palette {
+		entries.push(format!("{token}=($e+'[38;2;{red};{green};{blue}m')"));
+	}
+	format!(
+		"$e=[char]27; try {{ Set-PSReadLineOption -Colors @{{ {} }} }} catch {{}};",
+		entries.join("; ")
+	)
 }
 
 /// Same idea for bash: report the folder with OSC 7 through PROMPT_COMMAND.
@@ -319,6 +353,16 @@ mod tests {
 		let launch = launch_for("pwsh", "bob", "andy", true);
 		assert_eq!(launch.login_as.as_deref(), Some("bob"));
 		assert!(launch.program.to_lowercase().ends_with("powershell.exe"));
+	}
+
+	#[test]
+	fn pastel_script_sets_every_token_and_never_throws() {
+		let script = pastel_colors_script();
+		for token in ["Command", "Parameter", "String", "InlinePrediction", "Error"] {
+			assert!(script.contains(&format!("{token}=")), "{token}");
+		}
+		assert!(script.starts_with("$e=[char]27; try {"));
+		assert!(script.ends_with("catch {};"));
 	}
 
 	#[test]

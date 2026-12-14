@@ -541,10 +541,10 @@ function createSession(name) {
 	$("terminal-wrap").hidden = false;
 	$("terminal-empty").hidden = true;
 	const term = new Terminal({
-		fontFamily: '"JetBrains Mono", ui-monospace, Consolas, monospace',
+		fontFamily: TermExtras.fontFamily,
 		fontSize: TermExtras.loadSize(14),
 		cursorBlink: true,
-		theme: { background: "#16161e", foreground: "#c0caf5", cursor: "#7aa2f7" },
+		theme: TermExtras.theme,
 	});
 	const fit = new FitAddon.FitAddon();
 	term.loadAddon(fit);

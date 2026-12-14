@@ -1,20 +1,23 @@
-/* Plain CSS, Tokyo Night dark, desktop-first: the terminal is the main thing and fills the window. */
-/* 純 CSS，Tokyo Night 深色，桌面優先：終端機是主角，佔滿視窗。 */
+/* Plain CSS, soft plum dark with pastel accents, desktop-first: the terminal is the main thing and fills the window. */
+/* 純 CSS，柔和的梅子深色加粉彩點綴，桌面優先：終端機是主角，佔滿視窗。 */
+/* Fonts ship with the app (SIL OFL, see vendor/fonts). 字體隨程式一起發布（SIL OFL，見 vendor/fonts）。 */
+@font-face { font-family: "Annotation Mono"; src: url("/vendor/fonts/AnnotationMono-VF.ttf"); font-display: swap; }
+@font-face { font-family: "jf-openhuninn"; src: url("/vendor/fonts/jf-openhuninn-2.1.ttf"); font-display: swap; }
 :root {
-	--bg: #1a1b26;
-	--surface: #24283b;
-	--line: #3b4261;
-	--text: #c0caf5;
-	--muted: #8089b3;
-	--blue: #7aa2f7;
-	--green: #9ece6a;
-	--red: #f7768e;
-	--orange: #e0af68;
-	--term: #16161e;
-	--radius: 10px;
+	--bg: #251f2d;
+	--surface: #2f2738;
+	--line: #4a3f55;
+	--text: #f4e9ee;
+	--muted: #b9a8c2;
+	--accent: #ffb3c6;
+	--green: #b5ead7;
+	--red: #ff9aa2;
+	--orange: #ffd8a8;
+	--term: #1d1824;
+	--radius: 14px;
 	--space: 8px;
-	--font: "Noto Sans TC", "Source Han Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
-	--mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+	--font: "jf-openhuninn", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+	--mono: "Annotation Mono", "jf-openhuninn", ui-monospace, Consolas, monospace;
 }
 
 * { box-sizing: border-box; }
@@ -60,7 +63,7 @@ button {
 }
 button:active:not(:disabled) { transform: scale(0.96); }
 button:disabled { opacity: 0.6; cursor: progress; }
-:is(button, select, input, summary, a):focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+:is(button, select, input, summary, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 select, input {
 	min-height: 44px;
@@ -71,7 +74,7 @@ select, input {
 	border-radius: var(--radius);
 }
 
-.primary { background: var(--blue); border-color: var(--blue); color: var(--bg); font-weight: 600; }
+.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
 .quiet { background: transparent; }
 .icon-button { display: inline-grid; place-items: center; width: 44px; padding: 0; background: transparent; border-color: transparent; color: var(--muted); }
 .icon-button:hover { color: var(--text); }
