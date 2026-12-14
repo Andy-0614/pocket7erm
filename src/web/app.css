@@ -160,7 +160,8 @@ select, input {
 .side-row[aria-expanded="true"] .chevron { transform: rotate(180deg); }
 .side-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 8px 12px 14px 46px; }
 .side-panel select { width: 100%; }
-.side-panel[hidden] { display: none; }
+.side-panel[hidden], .side-panel-group[hidden] { display: none; }
+.side-panel-group { display: grid; gap: 10px; }
 /* QR needs a light background to scan, whatever the theme. QR 要淺色底才掃得到，不管主題。 */
 .qr { width: 200px; max-width: 100%; background: #fff; border-radius: 4px; }
 .qr svg { display: block; width: 100%; height: auto; }

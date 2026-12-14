@@ -33,6 +33,12 @@ const I18N = {
 		open_config: "開啟設定檔",
 		remote: "遠端",
 		copy_link: "複製連結",
+		install_tailscale: "安裝 Tailscale",
+		installing: "安裝中…",
+		open_download: "開啟下載頁",
+		installed_hint: "安裝完成。請開啟 Tailscale 登入，再按遠端開關",
+		err_winget_missing: "這台電腦沒有 winget，請改用下載頁",
+		err_install_failed: "安裝失敗，請改用下載頁",
 		err_tailscale_missing: "找不到 Tailscale，請先安裝並登入：tailscale.com/download",
 		err_tailscale_not_running: "Tailscale 沒有在執行，請先登入",
 		err_tailscale_no_identity: "讀不到 Tailscale 帳號",
@@ -75,6 +81,12 @@ const I18N = {
 		open_config: "Open config file",
 		remote: "Remote",
 		copy_link: "Copy link",
+		install_tailscale: "Install Tailscale",
+		installing: "Installing…",
+		open_download: "Open download page",
+		installed_hint: "Installed. Open Tailscale and sign in, then press the Remote switch",
+		err_winget_missing: "winget is not available on this PC, use the download page",
+		err_install_failed: "Install failed, use the download page",
 		err_tailscale_missing: "Tailscale not found. Install it and sign in: tailscale.com/download",
 		err_tailscale_not_running: "Tailscale is not running. Sign in first",
 		err_tailscale_no_identity: "Could not read the Tailscale account",
@@ -340,7 +352,11 @@ $("open-config").addEventListener("click", () => call("open_config_file", {}, $(
 /** Show the remote switch, link and QR from the backend's answer. 依後端回傳顯示遠端開關、連結與 QR。 */
 function renderRemote(remote) {
 	setSwitch("remote", "remote-state", remote.running);
-	$("remote-panel").hidden = !remote.running;
+	// Missing Tailscale shows the install buttons; running shows link and QR.
+	// 沒裝 Tailscale 顯示安裝按鈕；執行中顯示連結與 QR。
+	$("remote-install-box").hidden = remote.installed;
+	$("remote-live-box").hidden = !remote.running;
+	$("remote-panel").hidden = remote.installed && !remote.running;
 	$("remote-url").textContent = remote.url;
 	// The QR is an SVG made by our own backend, never by remote input.
 	// QR 是我們自己的後端產生的 SVG，不來自遠端輸入。
@@ -363,6 +379,22 @@ $("remote").addEventListener("click", async () => {
 		$("remote").disabled = false;
 	}
 });
+$("remote-install").addEventListener("click", async () => {
+	const button = $("remote-install");
+	showMessage("");
+	button.disabled = true;
+	button.textContent = t("installing");
+	try {
+		renderRemote(await invoke("remote_install"));
+		showMessage(t("installed_hint"));
+	} catch (error) {
+		showMessage(messageFor(error));
+	} finally {
+		button.disabled = false;
+		button.textContent = t("install_tailscale");
+	}
+});
+$("remote-download").addEventListener("click", () => invoke("remote_open_download").catch(() => {}));
 $("remote-copy").addEventListener("click", () => {
 	navigator.clipboard.writeText(remoteUrl).catch(() => {});
 });

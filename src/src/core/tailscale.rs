@@ -53,6 +53,62 @@ fn run(cli: &PathBuf, args: &[&str]) -> Result<String, String> {
 	Ok(String::from_utf8_lossy(&output.stdout).to_string())
 }
 
+/// The only page we ever open for installing. A fixed constant, never user input.
+/// 安裝時唯一會開的頁面。固定常數，不接受使用者輸入。
+pub const DOWNLOAD_URL: &str = "https://tailscale.com/download";
+
+/// Install Tailscale with winget. Fixed arguments only. winget checks the package hash itself.
+/// 用 winget 安裝 Tailscale。參數固定；套件雜湊由 winget 自己驗證。
+/// Errors: `winget_missing`, `install_failed`.
+pub fn install_with_winget() -> Result<(), String> {
+	if !cfg!(windows) {
+		return Err("winget_missing".to_string());
+	}
+	let mut command = Command::new("winget");
+	command.args([
+		"install",
+		"--id",
+		"Tailscale.Tailscale",
+		"--exact",
+		"--source",
+		"winget",
+		"--accept-package-agreements",
+		"--accept-source-agreements",
+	]);
+	#[cfg(windows)]
+	{
+		use std::os::windows::process::CommandExt;
+		command.creation_flags(0x0800_0000);
+	}
+	match command.status() {
+		Ok(status) if status.success() => Ok(()),
+		Ok(_) => Err("install_failed".to_string()),
+		Err(_) => Err("winget_missing".to_string()),
+	}
+}
+
+/// Open the official download page in the default browser. No shell involved.
+/// 用預設瀏覽器開官方下載頁，不經過 shell。
+pub fn open_download_page() {
+	let mut command: Command;
+	if cfg!(windows) {
+		command = Command::new("rundll32.exe");
+		command.arg("url.dll,FileProtocolHandler").arg(DOWNLOAD_URL);
+		#[cfg(windows)]
+		{
+			use std::os::windows::process::CommandExt;
+			command.creation_flags(0x0800_0000);
+		}
+	} else if cfg!(target_os = "macos") {
+		command = Command::new("open");
+		command.arg(DOWNLOAD_URL);
+	} else {
+		command = Command::new("xdg-open");
+		command.arg(DOWNLOAD_URL);
+	}
+	let _ = command.spawn();
+}
+
 /// Parse `tailscale status --json`. Pure, so it can be tested without Tailscale.
 /// 解析 `tailscale status --json`。純函數，不用裝 Tailscale 也能測。
 pub fn parse_status(json: &str) -> Result<Identity, String> {

@@ -82,6 +82,8 @@ pub fn run() {
 			commands::terminal_close,
 			commands::remote_status,
 			commands::remote_set,
+			commands::remote_install,
+			commands::remote_open_download,
 		])
 		// 按視窗的關閉鈕只是收進系統匣，轉發繼續跑；真的要結束用系統匣選單的「結束」
 		.on_window_event(|window, event| {

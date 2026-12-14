@@ -452,3 +452,19 @@ fn qr_svg(url: &str) -> Result<String, String> {
 		.quiet_zone(true)
 		.build())
 }
+
+/// Install Tailscale after the user pressed the button. Runs off the UI thread; it can take a minute.
+/// 使用者按下按鈕後安裝 Tailscale。放在背景執行緒，可能要一分鐘。
+#[tauri::command]
+pub async fn remote_install(ctx: State<'_, AppCtx>) -> Result<RemoteView, String> {
+	tauri::async_runtime::spawn_blocking(crate::tailscale::install_with_winget)
+		.await
+		.map_err(|error| error.to_string())??;
+	Ok(remote_status(ctx))
+}
+
+/// Open the official Tailscale download page. 開 Tailscale 官方下載頁
+#[tauri::command]
+pub fn remote_open_download() {
+	crate::tailscale::open_download_page();
+}

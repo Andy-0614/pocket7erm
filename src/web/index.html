@@ -92,9 +92,17 @@
 			<span class="switch-state" id="remote-state"></span>
 		</button>
 		<div id="remote-panel" class="side-panel" hidden>
-			<div id="remote-qr" class="qr" role="img" aria-label="QR"></div>
-			<p id="remote-url" class="muted url"></p>
-			<button id="remote-copy" class="quiet" type="button" data-i18n="copy_link">Copy link</button>
+			<!-- Shown only while Tailscale is missing. 只在沒裝 Tailscale 時顯示。 -->
+			<div id="remote-install-box" class="side-panel-group" hidden>
+				<button id="remote-install" class="quiet" type="button" data-i18n="install_tailscale">Install Tailscale</button>
+				<button id="remote-download" class="quiet" type="button" data-i18n="open_download">Open download page</button>
+			</div>
+			<!-- Shown only while the remote page is on. 只在遠端開啟時顯示。 -->
+			<div id="remote-live-box" class="side-panel-group" hidden>
+				<div id="remote-qr" class="qr" role="img" aria-label="QR"></div>
+				<p id="remote-url" class="muted url"></p>
+				<button id="remote-copy" class="quiet" type="button" data-i18n="copy_link">Copy link</button>
+			</div>
 		</div>
 
 		<div class="side-item">
