@@ -4,7 +4,7 @@
 
 ## English
 
-Use your phone to run PowerShell on your PC, like a simple SSH. It needs Tailscale on both devices, signed in to the same account.
+Use your phone to run a shell on your PC, like a simple SSH. It needs Tailscale on both devices, signed in to the same account.
 
 1. On the PC, open pocket7erm, open the sidebar, and press **Install Tailscale** in the Remote row.
 2. When Tailscale asks you to sign in, choose **Sign in with Google**. It takes a few seconds.
@@ -28,7 +28,7 @@ Does Tailscale on the phone affect my other apps?
 
 ## 繁體中文
 
-用手機對電腦的 PowerShell 下指令，像簡易版 SSH。電腦與手機都要裝 Tailscale，並登入同一個帳號。
+用手機對電腦的 shell 下指令，像簡易版 SSH。電腦與手機都要裝 Tailscale，並登入同一個帳號。
 
 1. 電腦開 pocket7erm，打開側邊欄，在「遠端」列按「安裝 Tailscale」。
 2. Tailscale 要你登入時，選「使用 Google 登入」，幾秒就好。

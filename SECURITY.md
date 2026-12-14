@@ -15,7 +15,7 @@
 
 ### What this does not protect against
 
-Remote access gives a full PowerShell. Anyone who controls the Tailscale account that owns this PC, or any device signed in to it, can run any command on the PC. Use your own account, turn on two-step verification, and turn Remote off when you do not need it.
+Remote access gives a full shell. Anyone who controls the Tailscale account that owns this PC, or any device signed in to it, can run any command on the PC. Use your own account, turn on two-step verification, and turn Remote off when you do not need it.
 
 ### Report a problem
 
@@ -34,7 +34,7 @@ Please open a private report with GitHub's **Report a vulnerability** button on 
 
 ### 無法防範的事
 
-遠端給的是完整的 PowerShell。能控制這台電腦所屬 Tailscale 帳號的人，或任何登入該帳號的裝置，都能在電腦上執行任何指令。請用自己的帳號、開啟兩步驟驗證，不需要時關掉遠端。
+遠端給的是完整的 shell。能控制這台電腦所屬 Tailscale 帳號的人，或任何登入該帳號的裝置，都能在電腦上執行任何指令。請用自己的帳號、開啟兩步驟驗證，不需要時關掉遠端。
 
 ### 回報問題
 
