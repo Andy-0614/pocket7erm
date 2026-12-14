@@ -78,6 +78,21 @@
 		</section>
 
 		<section>
+			<h2 data-i18n="web_terminal">Browser terminal</h2>
+			<p class="hint" data-i18n="web_hint">Each user's port serves that user's terminal. Open the address below in a browser.</p>
+			<button id="web-switch" class="switch" type="button" role="switch" aria-checked="false">
+				<span data-i18n="web_enable">Enable browser terminal</span>
+				<span class="switch-state" id="web-switch-state"></span>
+			</button>
+			<div id="web-box" hidden>
+				<p id="web-url" class="muted url"></p>
+				<button id="web-open" class="action" type="button" data-i18n="web_open">Open in browser</button>
+				<button id="web-copy" class="action" type="button" data-i18n="web_copy">Copy address</button>
+				<p class="warn" data-i18n="web_secret">The address contains a secret token. Only share it with people you trust.</p>
+			</div>
+		</section>
+
+		<section>
 			<h2 data-i18n="settings">Settings</h2>
 			<button id="autostart" class="switch" type="button" role="switch" aria-checked="false">
 				<span data-i18n="autostart">Start at login</span>

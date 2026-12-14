@@ -21,6 +21,10 @@ pub struct Config {
 	pub listen_port: u16,
 	/// 轉發器是否開放給區網（綁 0.0.0.0）。轉發端口沒有任何驗證，只在信任的網路開
 	pub listen_lan: bool,
+	/// 是否開啟網頁終端機：每個使用者的端口都是那個使用者的終端機（只綁 127.0.0.1，要帶 token）
+	pub web_terminal: bool,
+	/// 網頁終端機的 token，第一次開啟時自動產生
+	pub web_token: String,
 	/// 終端機用的 shell，留空就自動選
 	pub shell: String,
 	/// 上次選的使用者，程式會自動更新
@@ -37,6 +41,8 @@ impl Default for Config {
 			language: "auto".to_string(),
 			listen_port: 8080,
 			listen_lan: false,
+			web_terminal: true,
+			web_token: String::new(),
 			shell: String::new(),
 			current_user: first_user.clone(),
 			users: vec![UserEntry {
@@ -123,6 +129,17 @@ pub fn default_path() -> PathBuf {
 	PathBuf::from("config.toml")
 }
 
+/// 產生隨機 token：24 個隨機位元組轉成 48 個十六進位字元。
+pub fn generate_token() -> Result<String, ConfigError> {
+	let mut bytes = [0u8; 24];
+	getrandom::fill(&mut bytes).map_err(|error| ConfigError::Io(error.to_string()))?;
+	let mut token = String::with_capacity(48);
+	for byte in bytes {
+		token.push_str(&format!("{byte:02x}"));
+	}
+	Ok(token)
+}
+
 /// 第一次啟動時寫出去的設定檔，內容就是 config.example.toml（附註解，給人看得懂）。
 const DEFAULT_TEMPLATE: &str = include_str!("../../config.example.toml");
 
@@ -179,6 +196,14 @@ pub fn keep_real_users(
 	};
 	let changed: bool = kept.len() != users.len() || new_current != current;
 	(kept, new_current, changed)
+}
+
+/// 改一個最上層的布林欄位（例如 web_terminal），不動註解與其他內容。
+pub fn save_bool(path: &Path, key: &str, value: bool) -> Result<(), ConfigError> {
+	let text: String =
+		fs::read_to_string(path).map_err(|error| ConfigError::Io(error.to_string()))?;
+	let updated: String = set_top_level_value(&text, key, &value.to_string());
+	fs::write(path, updated).map_err(|error| ConfigError::Io(error.to_string()))
 }
 
 /// 改一個最上層的字串欄位（例如 language），不動註解與其他內容。
@@ -459,5 +484,25 @@ mod tests {
 		let fallback = users[0].clone();
 		let (_, _, changed) = keep_real_users(&users, "andy", &["andy".to_string()], &fallback);
 		assert!(!changed);
+	}
+
+	#[test]
+	fn token_is_long_hex_and_unique() {
+		let first = generate_token().unwrap();
+		assert_eq!(first.len(), 48);
+		assert!(first.chars().all(|c| c.is_ascii_hexdigit()));
+		assert_ne!(first, generate_token().unwrap());
+	}
+
+	#[test]
+	fn web_terminal_flag_round_trip() {
+		let path = temp_file("web_flag");
+		let _ = fs::remove_file(&path);
+		load(&path).unwrap();
+		save_bool(&path, "web_terminal", false).unwrap();
+		save_string(&path, "web_token", "abc").unwrap();
+		let (config, _) = load(&path).unwrap();
+		assert!(!config.web_terminal);
+		assert_eq!(config.web_token, "abc");
 	}
 }

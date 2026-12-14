@@ -100,6 +100,15 @@ impl Lang {
 		}
 	}
 
+	pub fn err_user_port(self, port: u16, detail: &str) -> String {
+		match self {
+			Lang::ZhTw => format!("使用者端口 {port} 開不了（可能已被別的程式占用）：{detail}"),
+			Lang::En => {
+				format!("Cannot open user port {port} (maybe used by another program): {detail}")
+			}
+		}
+	}
+
 	pub fn err_forward_port(self, port: u16, detail: &str) -> String {
 		match self {
 			Lang::ZhTw => format!("轉發端口 {port} 開不了：{detail}"),

@@ -17,6 +17,12 @@ listen_port = 8080
 # 轉發器本身也開放給區網（綁 0.0.0.0）。轉發端口沒有任何驗證，區網裡的任何裝置都能用，請確認網路可信。
 listen_lan = false
 
+# 網頁終端機：每個使用者的端口都是那個使用者的終端機，轉發器把 listen_port 轉到選中的人。
+# 瀏覽器開 http://127.0.0.1:8080/?token=… 就是他的 shell。只綁本機，必須帶 token。
+# 網址與 token 在程式視窗裡看，也在那裡開關。
+web_terminal = true
+web_token = ""
+
 # 視窗裡終端機用的 shell。留空自動選：Windows 用 pwsh（退回 powershell.exe），Linux 用 bash，macOS 用 zsh
 shell = ""
 

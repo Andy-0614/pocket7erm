@@ -16,6 +16,7 @@ use crate::config::{self, Config, ConfigError};
 use crate::i18n::Lang;
 use crate::state::{SharedState, UserEntry};
 use crate::terminal::{self, Session};
+use crate::web_terminal;
 use crate::{autostart, forwarder, platform, tray};
 
 /// 整個 App 共用的資料，Tauri 管理它，指令用 State 取得。
@@ -30,6 +31,8 @@ pub struct AppCtx {
 	/// 執行中才有的錯誤，例如端口被占用
 	pub error: Mutex<Option<String>>,
 	pub terminals: Mutex<HashMap<u32, Session>>,
+	/// 每個使用者端口上的網頁終端機服務（端口 -> 工作）
+	pub web_servers: Mutex<HashMap<u16, tauri::async_runtime::JoinHandle<()>>>,
 	pub next_terminal: AtomicU32,
 }
 
@@ -58,6 +61,7 @@ impl AppCtx {
 			lang: Mutex::new(lang),
 			error: Mutex::new(None),
 			terminals: Mutex::new(HashMap::new()),
+			web_servers: Mutex::new(HashMap::new()),
 			next_terminal: AtomicU32::new(1),
 		}
 	}
@@ -99,6 +103,9 @@ pub struct AppView {
 	pub first_run: bool,
 	/// 選中使用者的目標端口現在有沒有程式在監聽
 	pub target_listening: bool,
+	pub web_terminal: bool,
+	/// 瀏覽器要開的網址（轉發端口加 token），關閉時是 None
+	pub web_url: Option<String>,
 	pub error: Option<String>,
 }
 
@@ -121,6 +128,15 @@ pub fn build_view(ctx: &AppCtx) -> AppView {
 		config_path: ctx.config_path.display().to_string(),
 		first_run: ctx.first_run,
 		target_listening: is_listening(target_port),
+		web_terminal: config.web_terminal,
+		web_url: if config.web_terminal && !config.web_token.is_empty() {
+			Some(format!(
+				"http://127.0.0.1:{}/?token={}",
+				config.listen_port, config.web_token
+			))
+		} else {
+			None
+		},
 		error: ctx.config_error.clone().or(runtime_error),
 	}
 }
@@ -163,6 +179,56 @@ pub fn start_forwarder(app: &AppHandle) {
 	});
 }
 
+/// 讓「每個使用者一個網頁終端機」的服務跟使用者清單與開關一致：
+/// 多出來的停掉，缺的啟動。啟動時、使用者增減時、開關變動時都會呼叫。
+pub fn sync_web_terminals(app: &AppHandle) {
+	let ctx = app.state::<AppCtx>();
+	let mut servers = lock(&ctx.web_servers);
+	let config: Config = lock(&ctx.config).clone();
+	let wanted: Vec<UserEntry> = if config.web_terminal && ctx.config_error.is_none() {
+		ctx.state.snapshot().users
+	} else {
+		Vec::new()
+	};
+	let wanted_ports: Vec<u16> = wanted.iter().map(|user| user.target_port).collect();
+	let stale: Vec<u16> = servers
+		.keys()
+		.copied()
+		.filter(|port| !wanted_ports.contains(port))
+		.collect();
+	for port in stale {
+		if let Some(handle) = servers.remove(&port) {
+			handle.abort();
+		}
+	}
+	let lang: Lang = *lock(&ctx.lang);
+	for user in wanted {
+		let port: u16 = user.target_port;
+		if servers.contains_key(&port) {
+			continue;
+		}
+		let context = web_terminal::WebTerminal {
+			user: user.name.clone(),
+			token: config.web_token.clone(),
+			allowed_ports: vec![port, config.listen_port],
+			shell: config.shell.clone(),
+		};
+		let app_handle: AppHandle = app.clone();
+		let handle = tauri::async_runtime::spawn(async move {
+			match web_terminal::bind(port).await {
+				Ok(listener) => {
+					info!("web terminal for {} on port {port}", context.user);
+					if let Err(error) = web_terminal::serve(listener, context).await {
+						warn!("web terminal on {port} stopped: {error}");
+					}
+				}
+				Err(error) => set_error(&app_handle, lang.err_user_port(port, &error.to_string())),
+			}
+		});
+		servers.insert(port, handle);
+	}
+}
+
 /// 狀態一變就存檔、重畫系統匣、通知畫面。
 pub fn start_watcher(app: &AppHandle) {
 	let ctx = app.state::<AppCtx>();
@@ -186,7 +252,11 @@ pub fn start_watcher(app: &AppHandle) {
 					warn!("{error}");
 				}
 			}
+			let users_changed: bool = snapshot.users != previous.users;
 			previous = snapshot;
+			if users_changed {
+				sync_web_terminals(&app_handle);
+			}
 			tray::refresh(&app_handle);
 			emit_view(&app_handle);
 		}
@@ -252,6 +322,32 @@ pub fn remove_user(ctx: State<'_, AppCtx>, name: String) -> Result<AppView, Stri
 }
 
 // ---------- 畫面呼叫的指令：設定 ----------
+
+/// 開關網頁終端機。第一次開啟會自動產生 token。
+#[tauri::command]
+pub fn set_web_terminal(
+	app: AppHandle,
+	ctx: State<'_, AppCtx>,
+	enabled: bool,
+) -> Result<AppView, String> {
+	if enabled && lock(&ctx.config).web_token.trim().is_empty() {
+		let token: String = config::generate_token().map_err(|_| "save_failed".to_string())?;
+		ctx.persist(|path| config::save_string(path, "web_token", &token))?;
+		lock(&ctx.config).web_token = token;
+	}
+	ctx.persist(|path| config::save_bool(path, "web_terminal", enabled))?;
+	lock(&ctx.config).web_terminal = enabled;
+	sync_web_terminals(&app);
+	Ok(build_view(&ctx))
+}
+
+/// 用系統瀏覽器開網頁終端機網址。
+#[tauri::command]
+pub fn open_web_terminal(ctx: State<'_, AppCtx>) {
+	if let Some(url) = build_view(&ctx).web_url {
+		platform::open_url(&url);
+	}
+}
 
 #[tauri::command]
 pub fn set_autostart(ctx: State<'_, AppCtx>, enabled: bool) -> Result<AppView, String> {

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<!-- html5 + 原生 js + xterm.js 6 (查證 2026-12) -->
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+	<title>Terminal</title>
+	<link rel="stylesheet" href="/vendor/xterm.css">
+	<style>
+		html, body { height: 100%; margin: 0; background: #16161e; color: #c0caf5; font-family: system-ui, "Noto Sans TC", sans-serif; }
+		body { display: flex; flex-direction: column; }
+		header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; background: #1a1b26; border-bottom: 1px solid #2f334d; font-size: 14px; }
+		#status { color: #9ece6a; }
+		#status.bad { color: #f7768e; }
+		#term { flex: 1; min-height: 0; padding: 6px; }
+		.keys { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; background: #1a1b26; border-top: 1px solid #2f334d; }
+		.keys button { min-width: 48px; min-height: 44px; padding: 0 12px; font: inherit; color: inherit; background: #24283b; border: 1px solid #2f334d; border-radius: 10px; }
+		.keys button:active { transform: scale(0.96); }
+	</style>
+</head>
+<body>
+	<header><strong id="title"></strong><span id="status"></span></header>
+	<div id="term"></div>
+	<div class="keys" id="keys">
+		<button type="button" data-seq="&#27;">Esc</button>
+		<button type="button" data-seq="&#9;">Tab</button>
+		<button type="button" data-seq="&#3;">Ctrl+C</button>
+		<button type="button" data-seq="&#27;[A">Up</button>
+		<button type="button" data-seq="&#27;[B">Down</button>
+		<button type="button" data-seq="&#27;[D">Left</button>
+		<button type="button" data-seq="&#27;[C">Right</button>
+	</div>
+	<script src="/vendor/xterm.js"></script>
+	<script src="/vendor/addon-fit.js"></script>
+	<script>
+	"use strict";
+	const TEXT = {
+		"zh-tw": { title: "終端機", connecting: "連線中…", connected: "已連線", closed: "連線已中斷，重新整理頁面可重連", bad: "連線被拒絕：網址缺少 token 或 token 錯誤" },
+		en: { title: "Terminal", connecting: "Connecting…", connected: "Connected", closed: "Disconnected. Reload the page to reconnect", bad: "Refused: the token in the address is missing or wrong" },
+	};
+	const lang = (navigator.language || "").toLowerCase().startsWith("zh") ? "zh-tw" : "en";
+	const t = (key) => TEXT[lang][key];
+	document.documentElement.lang = lang === "zh-tw" ? "zh-TW" : "en";
+	document.title = t("title");
+	document.getElementById("title").textContent = t("title");
+	const status = document.getElementById("status");
+	status.textContent = t("connecting");
+
+	const term = new Terminal({
+		fontFamily: '"JetBrains Mono", ui-monospace, Consolas, monospace',
+		fontSize: 14,
+		cursorBlink: true,
+		theme: { background: "#16161e", foreground: "#c0caf5", cursor: "#7aa2f7" },
+	});
+	const fit = new FitAddon.FitAddon();
+	term.loadAddon(fit);
+	term.open(document.getElementById("term"));
+	fit.fit();
+
+	const token = new URLSearchParams(location.search).get("token") || "";
+	const scheme = location.protocol === "https:" ? "wss" : "ws";
+	const socket = new WebSocket(scheme + "://" + location.host + "/ws?token=" + encodeURIComponent(token));
+	socket.binaryType = "arraybuffer";
+	const send = (message) => {
+		if (socket.readyState === WebSocket.OPEN) {
+			socket.send(JSON.stringify(message));
+		}
+	};
+	let opened = false;
+	socket.onopen = () => {
+		opened = true;
+		status.textContent = t("connected");
+		send({ t: "r", c: term.cols, r: term.rows });
+		term.focus();
+	};
+	socket.onmessage = (event) => {
+		if (event.data instanceof ArrayBuffer) {
+			term.write(new Uint8Array(event.data));
+		}
+	};
+	socket.onclose = () => {
+		status.className = "bad";
+		status.textContent = opened ? t("closed") : t("bad");
+	};
+	term.onData((data) => send({ t: "i", d: data }));
+	term.onResize(() => send({ t: "r", c: term.cols, r: term.rows }));
+	window.addEventListener("resize", () => fit.fit());
+
+	// 複製貼上：有選取時 Ctrl+C 是複製，沒選取才是中斷
+	term.attachCustomKeyEventHandler((event) => {
+		if (event.type !== "keydown" || !(event.ctrlKey || event.metaKey)) {
+			return true;
+		}
+		const key = event.key.toLowerCase();
+		if (key === "c" && (term.hasSelection() || event.shiftKey)) {
+			navigator.clipboard.writeText(term.getSelection()).catch(() => {});
+			term.clearSelection();
+			return false;
+		}
+		if (key === "v") {
+			navigator.clipboard.readText().then((text) => term.paste(text)).catch(() => {});
+			return false;
+		}
+		return true;
+	});
+	document.getElementById("keys").addEventListener("click", (event) => {
+		const button = event.target.closest("button[data-seq]");
+		if (button) {
+			send({ t: "i", d: button.dataset.seq });
+			term.focus();
+		}
+	});
+	</script>
+</body>
+</html>

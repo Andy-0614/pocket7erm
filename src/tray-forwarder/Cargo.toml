@@ -26,6 +26,11 @@ tauri = { version = "2", features = ["tray-icon"] }
 # 非同步執行環境；只開需要的功能，不用 "full"，縮小執行檔
 tokio = { version = "1.54", features = ["rt-multi-thread", "net", "io-util", "sync", "macros", "time"] }
 
+# 網頁終端機：只綁 127.0.0.1 的 HTTP 與 WebSocket
+axum = { version = "0.8", features = ["ws"] }
+# 產生隨機 token
+getrandom = "0.4"
+
 # --- 終端機 ---
 # 開 PTY（Windows 用 ConPTY），讓子程序以為自己在真的終端機裡
 portable-pty = "0.9"

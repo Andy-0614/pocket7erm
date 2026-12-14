@@ -31,6 +31,13 @@ const I18N = {
 		add_user: "新增",
 		remove: "刪除",
 		remove_confirm: "確定？",
+		web_terminal: "瀏覽器終端機",
+		web_hint: "每個使用者的端口就是那個使用者的終端機。用瀏覽器開下面的網址，就是選中使用者的 PowerShell。",
+		web_enable: "開啟瀏覽器終端機",
+		web_open: "用瀏覽器開啟",
+		web_copy: "複製網址",
+		web_copied: "已複製",
+		web_secret: "網址含有秘密 token，只給信任的人。",
 		terminal: "終端機",
 		terminal_hint: "在這個視窗裡直接操作這台電腦的 shell。",
 		terminal_open: "開啟終端機",
@@ -77,6 +84,13 @@ const I18N = {
 		add_user: "Add",
 		remove: "Remove",
 		remove_confirm: "Sure?",
+		web_terminal: "Browser terminal",
+		web_hint: "Each user's port serves that user's terminal. Open the address below in a browser to get the selected user's shell.",
+		web_enable: "Enable browser terminal",
+		web_open: "Open in browser",
+		web_copy: "Copy address",
+		web_copied: "Copied",
+		web_secret: "The address contains a secret token. Only share it with people you trust.",
 		terminal: "Terminal",
 		terminal_hint: "A shell on this computer, right in this window.",
 		terminal_open: "Open terminal",
@@ -257,6 +271,9 @@ function render(state) {
 	}
 
 	setSwitch("autostart", "autostart-state", state.autostart);
+	setSwitch("web-switch", "web-switch-state", state.web_terminal);
+	$("web-box").hidden = !state.web_url;
+	$("web-url").textContent = state.web_url ? state.web_url.replace(/token=.*/, "token=…") : "";
 
 	$("config-path").textContent = state.config_path;
 
@@ -317,6 +334,16 @@ $("add-form").addEventListener("submit", async (event) => {
 $("autostart").addEventListener("click", () =>
 	call("set_autostart", { enabled: !(view && view.autostart) }, $("autostart"))
 );
+$("web-switch").addEventListener("click", () =>
+	call("set_web_terminal", { enabled: !(view && view.web_terminal) }, $("web-switch"))
+);
+$("web-open").addEventListener("click", () => call("open_web_terminal", {}, $("web-open")));
+$("web-copy").addEventListener("click", async () => {
+	if (view && view.web_url) {
+		await navigator.clipboard.writeText(view.web_url).catch(() => {});
+		showMessage(t("web_copied"));
+	}
+});
 $("open-config").addEventListener("click", () => call("open_config_file", {}, $("open-config")));
 $("lang-select").addEventListener("change", (event) => call("set_language", { code: event.target.value }));
 
