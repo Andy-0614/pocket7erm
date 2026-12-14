@@ -114,12 +114,10 @@ impl Config {
 	}
 }
 
-/// 設定檔位置：環境變數 TRAY_FORWARDER_CONFIG，沒設就用執行檔旁邊的 config.toml。
-/// 不用目前工作目錄，因為開機自啟時工作目錄不固定。
+/// Config file location: config.toml next to the executable. The current folder is not used,
+/// because it is not fixed when the app starts at login.
+/// 設定檔位置：執行檔旁邊的 config.toml。不用目前工作目錄，因為開機自啟時工作目錄不固定。
 pub fn default_path() -> PathBuf {
-	if let Ok(custom) = env::var("TRAY_FORWARDER_CONFIG") {
-		return PathBuf::from(custom);
-	}
 	if let Ok(exe) = env::current_exe()
 		&& let Some(dir) = exe.parent()
 	{

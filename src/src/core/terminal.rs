@@ -11,6 +11,7 @@ use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system}
 use tokio::sync::mpsc;
 
 use crate::history::HistoryFiles;
+use crate::unix_history::unix_history_env;
 
 /// 一個執行中的 shell。物件被丟掉時，子程序一併結束。
 pub struct Session {
@@ -67,6 +68,10 @@ impl Session {
 		command.args(&launch.args);
 		command.env("TERM", "xterm-256color");
 		if let Some((key, value)) = cwd_report_env(&launch.program) {
+			command.env(key, value);
+		}
+		// Applied last, so the history version of PROMPT_COMMAND wins. 最後才套，所以帶紀錄的 PROMPT_COMMAND 會勝出。
+		for (key, value) in &launch.env {
 			command.env(key, value);
 		}
 		if let Some(dir) = &launch.cwd {
@@ -169,6 +174,8 @@ pub struct Launch {
 	pub cwd: Option<PathBuf>,
 	/// Windows 切換成別的使用者時填帳號：會先問密碼，用那個帳號的身分執行
 	pub login_as: Option<String>,
+	/// Extra environment variables for the shell (bash and zsh history). 給 shell 的額外環境變數（bash、zsh 的指令紀錄）。
+	pub env: Vec<(String, String)>,
 }
 
 impl Launch {
@@ -179,16 +186,20 @@ impl Launch {
 			args: cwd_report_args(shell),
 			cwd: home_dir(),
 			login_as: None,
+			env: Vec::new(),
 		}
 	}
 
-	/// Remember typed commands in these files (PowerShell only). None means remember nothing.
-	/// 把下過的指令記進這些檔案（只有 PowerShell）。None 代表什麼都不記。
+	/// Remember typed commands in these files (PowerShell, bash, zsh). None means remember nothing.
+	/// 把下過的指令記進這些檔案（PowerShell、bash、zsh）。None 代表什麼都不記。
 	pub fn with_history(mut self, files: Option<&HistoryFiles>) -> Launch {
 		if self.login_as.is_none() {
 			let args = cwd_report_args_with(&self.program, files);
 			if !args.is_empty() {
 				self.args = args;
+			}
+			if self.program != "su" {
+				self.env = unix_history_env(&self.program, files);
 			}
 		}
 		self
@@ -326,6 +337,7 @@ pub fn launch_for(shell: &str, target: &str, current: &str, windows: bool) -> La
 			args: vec!["-".to_string(), target.to_string()],
 			cwd: None,
 			login_as: None,
+			env: Vec::new(),
 		};
 	}
 	// 其他使用者的 PATH 與商店別名不一定找得到 pwsh，改用系統內建的 Windows PowerShell 完整路徑
@@ -335,6 +347,7 @@ pub fn launch_for(shell: &str, target: &str, current: &str, windows: bool) -> La
 		args: vec!["-NoLogo".to_string(), "-NoProfile".to_string()],
 		cwd: Some(PathBuf::from(format!("C:\\Users\\{target}"))),
 		login_as: Some(target.to_string()),
+		env: Vec::new(),
 	}
 }
 
@@ -362,7 +375,7 @@ pub fn pick_shell(configured: &str) -> String {
 }
 
 /// 在 PATH 裡找執行檔。
-fn find_in_path(name: &str) -> Option<PathBuf> {
+pub(crate) fn find_in_path(name: &str) -> Option<PathBuf> {
 	let paths = env::var_os("PATH")?;
 	let file_name: String = if cfg!(windows) {
 		format!("{name}.exe")
