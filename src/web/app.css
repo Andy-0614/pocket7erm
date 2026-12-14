@@ -33,8 +33,18 @@ html, body {
 /* 視窗是一欄：頂端列、分頁、舞台（撐滿）、訊息。 */
 body {
 	display: flex;
-	flex-direction: column;
+	flex-direction: row;
 	overflow: hidden;
+}
+
+/* The main column. The sidebar sits beside it and pushes it, never covers it. */
+/* 主欄。側邊欄在它旁邊，用推的，不蓋住它。 */
+.shell {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	height: 100%;
 }
 
 button, select, input { font: inherit; color: inherit; }
@@ -78,10 +88,7 @@ select, input {
 /* 頂端列：名稱、電源、流量去向、設定。 */
 .top { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; border-bottom: 1px solid var(--line); }
 .top h1 { margin: 0; font-size: 1.1rem; font-weight: 700; }
-.top .power { margin-left: auto; }
 
-.power { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; color: var(--muted); }
-.power[aria-pressed="true"] { border-color: var(--green); color: var(--green); }
 
 /* User tabs. */
 /* 使用者分頁。 */
@@ -121,13 +128,11 @@ select, input {
 
 /* Settings sidebar slides in from the left. Rows are icon + text, one panel open at a time. */
 /* 設定側邊欄從左邊滑出來。每列是 icon 加文字，一次只展開一個。 */
-.scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); }
 .sidebar {
-	position: fixed;
-	top: 0;
-	left: 0;
-	bottom: 0;
-	width: min(320px, 100%);
+	order: -1;
+	flex: none;
+	height: 100%;
+	width: 300px;
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
@@ -135,9 +140,10 @@ select, input {
 	overflow-y: auto;
 	background: var(--bg);
 	border-right: 1px solid var(--line);
-	animation: side-in 0.18s ease-out;
 }
-@keyframes side-in { from { transform: translateX(-24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.sidebar[hidden] { display: none; }
+.side-text { display: grid; gap: 2px; flex: 1; min-width: 0; text-align: left; }
+.side-desc { font-size: 0.8rem; color: var(--muted); line-height: 1.35; }
 .side-head { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; }
 .side-head h2 { margin: 0; font-size: 1rem; }
 
@@ -147,7 +153,8 @@ select, input {
 	gap: 14px;
 	width: 100%;
 	min-height: 48px;
-	padding: 0 12px;
+	/* Vertical padding so rows with a description keep the same rhythm. 上下留白，有說明的列節奏才一致。 */
+	padding: 8px 12px;
 	background: transparent;
 	border: 0;
 	border-radius: var(--radius);
@@ -179,7 +186,7 @@ select, input {
 
 @media (prefers-reduced-motion: reduce) {
 	button { transition: none; }
-	.sidebar { animation: none; }
+	.sidebar { transition: none; }
 	.chevron { transition: none; }
 }
 

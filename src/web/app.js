@@ -32,6 +32,10 @@ const I18N = {
 		autostart: "開機自動啟動",
 		open_config: "開啟設定檔",
 		remote: "遠端",
+		forward: "轉發",
+		forward_desc: "把本機端口的連線轉給選中的使用者",
+		autostart_desc: "登入 Windows 時自動開啟",
+		remote_desc: "用手機經 Tailscale 連回這台電腦的 shell",
 		copy_link: "複製連結",
 		install_tailscale: "安裝 Tailscale",
 		installing: "安裝中…",
@@ -86,6 +90,10 @@ const I18N = {
 		autostart: "Start at login",
 		open_config: "Open config file",
 		remote: "Remote",
+		forward: "Forwarding",
+		forward_desc: "Send connections on the local port to the selected user",
+		autostart_desc: "Open automatically when you sign in",
+		remote_desc: "Reach this PC's shell from your phone through Tailscale",
 		copy_link: "Copy link",
 		install_tailscale: "Install Tailscale",
 		installing: "Installing…",
@@ -276,8 +284,7 @@ function render(state) {
 	errorBox.hidden = !state.error;
 	errorBox.textContent = state.error || "";
 
-	$("toggle").setAttribute("aria-pressed", String(state.enabled));
-	$("toggle-label").textContent = t(state.enabled ? "state_on" : "state_off");
+	setSwitch("toggle", "toggle-state", state.enabled);
 	let port = null;
 	for (const user of state.users) {
 		if (user.name === state.current_user) {
@@ -650,13 +657,15 @@ function closeSession(session) {
 
 function setSidebar(open) {
 	$("sidebar").hidden = !open;
-	$("scrim").hidden = !open;
 	$("menu-open").setAttribute("aria-expanded", String(open));
 	if (open) {
 		$("menu-close").focus();
 	} else {
 		$("menu-open").focus();
 	}
+	// The sidebar pushes the terminal, so it must fit its new width.
+	// 側邊欄會推動終端機，終端機要依新寬度重算大小。
+	window.dispatchEvent(new Event("resize"));
 }
 
 /** Only one settings row is open at a time, so nothing needs scrolling. */
@@ -683,7 +692,6 @@ function setAddPop(open) {
 
 $("menu-open").addEventListener("click", () => setSidebar($("sidebar").hidden));
 $("menu-close").addEventListener("click", () => setSidebar(false));
-$("scrim").addEventListener("click", () => setSidebar(false));
 for (const row of document.querySelectorAll(".side-row[aria-controls]")) {
 	row.addEventListener("click", () => toggleRow(row));
 }
