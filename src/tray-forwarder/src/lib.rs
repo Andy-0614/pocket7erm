@@ -52,6 +52,7 @@ pub fn run() {
 			commands::get_view,
 			commands::set_enabled,
 			commands::select_user,
+			commands::list_system_users,
 			commands::add_user,
 			commands::remove_user,
 			commands::set_allow_lan,

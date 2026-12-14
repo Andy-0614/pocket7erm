@@ -23,6 +23,7 @@ const I18N = {
 		guide_step4: "要新增使用者，在「使用者」下面填名字和端口，按新增，不用改檔案。",
 		guide_step5: "關掉這個視窗，程式會繼續在右下角系統匣執行。",
 		users: "使用者",
+		err_not_system_user: "這個帳號不存在於這台電腦",
 		add_name: "名字",
 		add_port: "端口",
 		add_user: "新增",
@@ -79,6 +80,7 @@ const I18N = {
 		guide_step4: "To add a user, fill in a name and a port under Users and press Add. No file editing.",
 		guide_step5: "Closing this window keeps the app running in the system tray.",
 		users: "Users",
+		err_not_system_user: "This account does not exist on this computer",
 		add_name: "Name",
 		add_port: "Port",
 		add_user: "Add",
@@ -268,6 +270,7 @@ function render(state) {
 	$("guide-step3").textContent = t("guide_step3", { port: state.listen_port });
 
 	renderUsers(state);
+	fillSystemUsers(state);
 
 	setSwitch("allow-lan", "allow-lan-state", state.allow_lan);
 	setSwitch("allow-terminal", "allow-terminal-state", state.terminal_enabled);
@@ -285,6 +288,36 @@ function render(state) {
 		$("guide").open = true;
 		localStorage.setItem("guide_seen", "1");
 	}
+}
+
+/** 新增使用者的下拉選單：只列這台電腦真實存在、而且還沒加進清單的帳號。 */
+let systemUsers = null;
+async function fillSystemUsers(state) {
+	if (systemUsers === null) {
+		try {
+			systemUsers = await invoke("list_system_users");
+		} catch (error) {
+			systemUsers = [];
+		}
+	}
+	const select = $("add-name");
+	const previous = select.value;
+	const taken = new Set(state.users.map((user) => user.name));
+	select.replaceChildren();
+	for (const name of systemUsers) {
+		if (!taken.has(name)) {
+			const option = document.createElement("option");
+			option.value = name;
+			option.textContent = name;
+			select.append(option);
+		}
+	}
+	if (previous) {
+		select.value = previous;
+	}
+	const empty = select.options.length === 0;
+	select.disabled = empty;
+	$("add-port").disabled = empty;
 }
 
 // ---------- 手機配對 ----------
@@ -352,7 +385,6 @@ $("add-form").addEventListener("submit", async (event) => {
 	const targetPort = Number($("add-port").value);
 	const result = await call("add_user", { name: name, targetPort: targetPort }, event.submitter);
 	if (result) {
-		$("add-name").value = "";
 		$("add-port").value = "";
 		$("add-name").focus();
 	}
@@ -384,6 +416,32 @@ function openTerminal() {
 	terminal.open($("terminal"));
 	fitAddon.fit();
 
+	// 複製貼上：有選取文字時 Ctrl+C 是複製（沒選取才是中斷），Ctrl+V 與 Ctrl+Shift+C/V 照常
+	terminal.attachCustomKeyEventHandler((event) => {
+		if (event.type !== "keydown" || !(event.ctrlKey || event.metaKey)) {
+			return true;
+		}
+		const key = event.key.toLowerCase();
+		if (key === "c" && (terminal.hasSelection() || event.shiftKey)) {
+			copySelection();
+			return false;
+		}
+		if (key === "v") {
+			pasteClipboard();
+			return false;
+		}
+		return true;
+	});
+	// 右鍵：有選取就複製，沒選取就貼上
+	$("terminal").addEventListener("contextmenu", (event) => {
+		event.preventDefault();
+		if (terminal.hasSelection()) {
+			copySelection();
+		} else {
+			pasteClipboard();
+		}
+	});
+
 	const channel = new Channel();
 	channel.onmessage = (data) => {
 		const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : Uint8Array.from(data);
@@ -411,6 +469,25 @@ function openTerminal() {
 			invoke("terminal_resize", { id: terminalId, cols: terminal.cols, rows: terminal.rows }).catch(() => {});
 		}
 	});
+}
+
+function copySelection() {
+	const text = terminal.getSelection();
+	if (text) {
+		navigator.clipboard.writeText(text).catch(() => {});
+		terminal.clearSelection();
+	}
+}
+
+function pasteClipboard() {
+	navigator.clipboard
+		.readText()
+		.then((text) => {
+			if (text && terminal) {
+				terminal.paste(text);
+			}
+		})
+		.catch(() => {});
 }
 
 function closeTerminal() {

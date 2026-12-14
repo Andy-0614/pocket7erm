@@ -249,8 +249,20 @@ pub fn select_user(ctx: State<'_, AppCtx>, name: String) -> Result<AppView, Stri
 	Ok(build_view(&ctx))
 }
 
+/// 可以加進清單的使用者：這台電腦真實存在的帳號。
+#[tauri::command]
+pub fn list_system_users() -> Vec<String> {
+	platform::system_users()
+}
+
 #[tauri::command]
 pub fn add_user(ctx: State<'_, AppCtx>, name: String, target_port: u32) -> Result<AppView, String> {
+	let is_real: bool = platform::system_users()
+		.iter()
+		.any(|item| item == name.trim());
+	if !is_real {
+		return Err("not_system_user".to_string());
+	}
 	let port: u16 = u16::try_from(target_port).map_err(|_| "bad_port".to_string())?;
 	let reserved: Vec<u16> = {
 		let config = lock(&ctx.config);
