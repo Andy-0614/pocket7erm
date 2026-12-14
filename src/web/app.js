@@ -15,7 +15,6 @@ const I18N = {
 		state_off: "已關閉",
 		on: "開",
 		off: "關",
-		target_idle: "目標端口 {port} 目前沒有程式在監聽，連進來會被直接斷線。請先啟動你要轉發的服務。",
 		users: "使用者",
 		err_not_system_user: "這個帳號不存在於這台電腦",
 		add_name: "名字",
@@ -53,7 +52,6 @@ const I18N = {
 		state_off: "Off",
 		on: "ON",
 		off: "OFF",
-		target_idle: "Nothing is listening on target port {port}, so connections are dropped. Start the service you want to forward first.",
 		users: "Users",
 		err_not_system_user: "This account does not exist on this computer",
 		add_name: "Name",
@@ -187,6 +185,9 @@ function renderUsers(state) {
 		name.textContent = user.name;
 		const port = document.createElement("span");
 		port.className = "port";
+		// Green: traffic goes to this user. Orange: nothing is listening on that port.
+		// 綠色：流量正轉給這位使用者。橘色：那個端口沒有程式在監聽。
+		port.dataset.state = active && state.enabled ? (state.target_listening ? "on" : "idle") : "off";
 		port.textContent = ":" + user.target_port;
 		pick.append(name, port);
 		pick.addEventListener("click", () => onPick(user.name, pick));
@@ -254,9 +255,6 @@ function render(state) {
 			port = user.target_port;
 		}
 	}
-	const idle = $("target-idle");
-	idle.hidden = !(state.enabled && port !== null && !state.target_listening);
-	idle.textContent = idle.hidden ? "" : t("target_idle", { port: port });
 
 	renderUsers(state);
 	fillSystemUsers(state);

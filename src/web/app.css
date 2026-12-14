@@ -9,6 +9,7 @@
 	--blue: #7aa2f7;
 	--green: #9ece6a;
 	--red: #f7768e;
+	--orange: #e0af68;
 	--term: #16161e;
 	--radius: 10px;
 	--space: 8px;
@@ -91,11 +92,13 @@ select, input {
 .tab-item[data-active="true"] { background: var(--surface); border-color: var(--line); }
 .tab { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px 0 14px; line-height: 1; background: transparent; border: 0; color: var(--muted); }
 .tab[aria-selected="true"] { color: var(--text); font-weight: 600; }
-.tab .port { font-family: var(--mono); font-size: 0.8rem; }
+.tab .port { font-family: var(--mono); font-size: inherit; }
+.tab .port[data-state="on"] { color: var(--green); }
+.tab .port[data-state="idle"] { color: var(--orange); }
 /* Trim each label to its cap height, so it sits in the middle whatever the font's own spacing is. */
 /* 每個標籤裁到大寫字高，不管字型自帶的上下空白多少，都會落在正中間。 */
 .tab > span, .tab-remove { text-box: trim-both cap alphabetic; }
-.tab-remove { min-height: 40px; min-width: 32px; padding: 0 6px; background: transparent; border: 0; color: var(--muted); font-size: 0.85rem; }
+.tab-remove { min-height: 40px; min-width: 32px; padding: 0 6px; background: transparent; border: 0; color: var(--muted); font-size: 1rem; }
 .tab-remove[data-armed="true"] { color: var(--red); }
 
 .pop { display: flex; gap: 8px; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
