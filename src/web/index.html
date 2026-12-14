@@ -47,11 +47,14 @@
 		<section>
 			<h2 data-i18n="users">Users</h2>
 			<div id="users" class="users" role="group"></div>
-			<form id="add-form" class="add-form" autocomplete="off">
-				<select id="add-name" required aria-label="user"></select>
-				<input id="add-port" type="number" min="1" max="65535" required data-i18n-placeholder="add_port" aria-label="port">
-				<button type="submit" class="action" data-i18n="add_user">Add</button>
-			</form>
+			<details class="fold">
+				<summary data-i18n="add_user">Add</summary>
+				<form id="add-form" class="add-form" autocomplete="off">
+					<select id="add-name" required aria-label="user"></select>
+					<input id="add-port" type="number" min="1" max="65535" required data-i18n-placeholder="add_port" aria-label="port">
+					<button type="submit" class="action" data-i18n="add_user">Add</button>
+				</form>
+			</details>
 		</section>
 
 		<section>
@@ -69,6 +72,8 @@
 			</div>
 		</section>
 
+		<details class="fold more">
+		<summary data-i18n="more">More settings</summary>
 		<section>
 			<h2 data-i18n="web_terminal">Browser terminal</h2>
 			<p class="hint" data-i18n="web_hint">Each user's port serves that user's terminal. Open the address below in a browser.</p>
@@ -82,23 +87,6 @@
 				<button id="web-copy" class="action" type="button" data-i18n="web_copy">Copy link</button>
 				<button id="web-regen" class="action" type="button" data-i18n="web_regen">Regenerate link</button>
 				<p class="warn" data-i18n="web_secret">The link contains a secret token. Only share it with people you trust.</p>
-
-				<button id="remote-switch" class="switch" type="button" role="switch" aria-checked="false">
-					<span data-i18n="remote_enable">Allow phones and other devices</span>
-					<span class="switch-state" id="remote-switch-state"></span>
-				</button>
-				<div id="remote-box" hidden>
-					<p class="hint" data-i18n="remote_hint">On the same Wi-Fi or Tailscale, scan this code with the phone camera.</p>
-					<label class="pick">
-						<span data-i18n="remote_address">Address</span>
-						<select id="remote-select"></select>
-					</label>
-					<img id="remote-qr" class="qr" alt="QR code" width="240" height="240">
-					<code id="remote-url" class="muted url"></code>
-					<button id="remote-copy" class="action" type="button" data-i18n="web_copy">Copy link</button>
-					<p id="remote-empty" class="hint" hidden data-i18n="remote_none">No reachable address found. Connect to Wi-Fi or Tailscale first.</p>
-					<p class="warn" data-i18n="remote_warn">Plain http on the local network: the token can be seen by others on the same network. Only use it on a network you trust.</p>
-				</div>
 			</div>
 		</section>
 
@@ -111,6 +99,8 @@
 			<button id="open-config" class="action" type="button" data-i18n="open_config">Open config file</button>
 			<p id="config-path" class="muted url"></p>
 		</section>
+
+		</details>
 
 		<p id="message" class="message" role="status" aria-live="polite"></p>
 	</main>

@@ -42,14 +42,6 @@ const I18N = {
 		web_regen_hint: "舊連結會立刻失效。連結外流時按這個。",
 		web_regen_done: "已換新，舊連結失效",
 		web_secret: "連結含有秘密 token，只給信任的人。",
-		remote_enable: "允許手機與其他裝置連線",
-		remote_hint: "同一個 Wi-Fi 或 Tailscale 下，用手機相機掃這個 QR Code。",
-		remote_address: "位址",
-		remote_none: "找不到手機連得到的位址，請先連上 Wi-Fi 或 Tailscale。",
-		remote_warn: "區網是純 http，同網路的其他人可能看到 token。只在信任的網路開。",
-		kind_tailscale: "Tailscale",
-		kind_lan: "區網",
-		kind_virtual: "虛擬網卡（手機通常連不到）",
 		terminal: "終端機",
 		terminal_hint: "在這個視窗裡直接操作這台電腦的 shell。",
 		terminal_open: "開啟終端機",
@@ -107,14 +99,6 @@ const I18N = {
 		web_regen_hint: "The old link stops working at once. Use it if the link leaked.",
 		web_regen_done: "Link renewed, the old one is dead",
 		web_secret: "The link contains a secret token. Only share it with people you trust.",
-		remote_enable: "Allow phones and other devices",
-		remote_hint: "On the same Wi-Fi or Tailscale, scan this code with the phone camera.",
-		remote_address: "Address",
-		remote_none: "No reachable address found. Connect to Wi-Fi or Tailscale first.",
-		remote_warn: "Plain http on the local network: others on the same network may see the token. Only use it on a network you trust.",
-		kind_tailscale: "Tailscale",
-		kind_lan: "LAN",
-		kind_virtual: "Virtual adapter (phone usually cannot reach)",
 		terminal: "Terminal",
 		terminal_hint: "A shell on this computer, right in this window.",
 		terminal_open: "Open terminal",
@@ -304,8 +288,6 @@ function render(state) {
 		$("web-link").textContent = state.web_url;
 		$("web-link").href = state.web_url;
 	}
-	setSwitch("remote-switch", "remote-switch-state", state.allow_remote);
-	renderRemote(state);
 
 	$("config-path").textContent = state.config_path;
 
@@ -348,56 +330,11 @@ async function fillSystemUsers(state) {
 
 // ---------- 連結與手機 QR ----------
 
-let remoteLinks = [];
-let remoteKey = "";
-
-/** 手機位址清單變了才重畫，避免每 3 秒閃一次。 */
-function renderRemote(state) {
-	$("remote-box").hidden = !state.allow_remote;
-	const key = JSON.stringify(state.remote_links.map((link) => link.url)) + lang;
-	if (key === remoteKey) {
-		return;
-	}
-	remoteKey = key;
-	remoteLinks = state.remote_links;
-	const select = $("remote-select");
-	select.replaceChildren();
-	remoteLinks.forEach((link, index) => {
-		const option = document.createElement("option");
-		option.value = String(index);
-		option.textContent = t("kind_" + link.kind) + "  " + link.adapter;
-		select.append(option);
-	});
-	$("remote-empty").hidden = remoteLinks.length > 0;
-	showRemote(0);
-}
-
-function showRemote(index) {
-	const link = remoteLinks[index];
-	$("remote-qr").hidden = !link;
-	$("remote-select").hidden = !link;
-	$("remote-url").textContent = link ? link.url : "";
-	$("remote-copy").hidden = !link;
-	if (link) {
-		$("remote-qr").src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(link.svg);
-	}
-}
-
 async function copyText(text) {
 	await navigator.clipboard.writeText(text).catch(() => {});
 	showMessage(t("web_copied"));
 }
 
-$("remote-select").addEventListener("change", (event) => showRemote(Number(event.target.value)));
-$("remote-copy").addEventListener("click", () => {
-	const link = remoteLinks[Number($("remote-select").value)];
-	if (link) {
-		copyText(link.url);
-	}
-});
-$("remote-switch").addEventListener("click", () =>
-	call("set_allow_remote", { enabled: !(view && view.allow_remote) }, $("remote-switch"))
-);
 // 連結不要在 App 視窗裡導向，改交給系統瀏覽器
 $("web-link").addEventListener("click", (event) => {
 	event.preventDefault();

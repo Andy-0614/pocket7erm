@@ -6,7 +6,7 @@ mod ui;
 mod web_terminal;
 
 // 讓各模組可以用 crate::state、crate::config 這類短路徑
-use crate::core::{autostart, config, forwarder, i18n, pairing, platform, state, terminal};
+use crate::core::{autostart, config, forwarder, i18n, platform, state, terminal};
 use crate::ui::{commands, tray};
 
 use std::path::PathBuf;
@@ -84,7 +84,6 @@ pub fn run() {
 			commands::set_web_terminal,
 			commands::open_web_terminal,
 			commands::regenerate_token,
-			commands::set_allow_remote,
 			commands::set_autostart,
 			commands::set_language,
 			commands::open_config_file,

@@ -14,11 +14,9 @@ use crate::state::SharedState;
 /// 連到目標端口最多等幾秒
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// 預設只綁本機，避免變成開放的跳板。lan 為 true 時綁所有網卡，區網裡的裝置也能連。
-/// 轉發端口本身沒有任何驗證，只在信任的網路開。
-pub async fn bind(port: u16, lan: bool) -> io::Result<TcpListener> {
-	let host: &str = if lan { "0.0.0.0" } else { "127.0.0.1" };
-	TcpListener::bind((host, port)).await
+/// 只綁本機（127.0.0.1），不接受其他裝置連進來。轉發端口本身沒有驗證，所以不能對外開。
+pub async fn bind(port: u16) -> io::Result<TcpListener> {
+	TcpListener::bind(("127.0.0.1", port)).await
 }
 
 /// 接受連線並轉發，永遠不會自己結束。

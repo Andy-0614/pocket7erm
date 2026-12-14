@@ -216,7 +216,6 @@ input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 
 .pick { display: grid; gap: 6px; margin: 12px 0; color: var(--muted); font-size: 0.9rem; }
 .pick select { width: 100%; }
-.qr { display: block; margin: 12px auto; padding: 10px; background: #fff; border-radius: var(--radius); }
 
 .confirm { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .confirm .warn { flex-basis: 100%; margin: 0; }
@@ -280,3 +279,17 @@ main { gap: 20px; }
 .fold > summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .more[open] { display: grid; gap: 24px; }
 .more > section + section { padding-top: 20px; border-top: 1px solid var(--line); }
+.fold > summary { justify-content: space-between; list-style: none; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after {
+	content: "";
+	width: 8px;
+	height: 8px;
+	margin-right: 4px;
+	border-right: 2px solid var(--muted);
+	border-bottom: 2px solid var(--muted);
+	transform: rotate(45deg);
+	transition: transform 0.15s ease;
+}
+.fold[open] > summary::after { transform: rotate(-135deg); }
+@media (prefers-reduced-motion: reduce) { .fold > summary::after { transition: none; } }

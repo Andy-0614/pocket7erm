@@ -32,11 +32,9 @@ pub struct WebTerminal {
 	/// 瀏覽器可能用來連進來的本機端口：自己的端口與轉發端口
 	pub allowed_ports: Vec<u16>,
 	pub shell: String,
-	/// 允許手機等其他裝置（Host 是區網或 Tailscale 位址）
-	pub allow_remote: bool,
 }
 
-/// 只綁本機。要讓別台裝置看到，請用 Tailscale 等工具另外代理。
+/// 只綁本機，不提供區網或手機連線。
 pub async fn bind(port: u16) -> io::Result<TcpListener> {
 	TcpListener::bind(("127.0.0.1", port)).await
 }
@@ -100,8 +98,7 @@ fn token_matches(expected: &str, given: &str) -> bool {
 }
 
 /// Host 必須是「本機名稱或位址 + 已知端口」。擋 DNS rebinding：別人的網域指到本機也過不了。
-/// allow_remote 時，區網（私有網段）與 Tailscale（100.64.0.0/10）位址也算。
-fn host_ok(host: &str, ports: &[u16], allow_remote: bool) -> bool {
+fn host_ok(host: &str, ports: &[u16]) -> bool {
 	let Some((name, port_text)) = host.rsplit_once(':') else {
 		return false;
 	};
@@ -117,11 +114,7 @@ fn host_ok(host: &str, ports: &[u16], allow_remote: bool) -> bool {
 	let Ok(ip) = name.parse::<std::net::Ipv4Addr>() else {
 		return false;
 	};
-	if ip.is_loopback() {
-		return true;
-	}
-	let is_tailscale: bool = ip.octets()[0] == 100 && (ip.octets()[1] & 0xc0) == 64;
-	allow_remote && (ip.is_private() || is_tailscale)
+	ip.is_loopback()
 }
 
 /// 檢查 Host、Origin 與 token。通過回傳 None，否則回傳要給的錯誤回應。
@@ -130,7 +123,7 @@ fn check(context: &WebTerminal, headers: &HeaderMap, token: Option<&str>) -> Opt
 		.get(header::HOST)
 		.and_then(|value| value.to_str().ok())
 		.unwrap_or("");
-	if !host_ok(host, &context.allowed_ports, context.allow_remote) {
+	if !host_ok(host, &context.allowed_ports) {
 		return Some((StatusCode::FORBIDDEN, "bad host").into_response());
 	}
 	if let Some(origin) = headers
@@ -251,19 +244,18 @@ mod tests {
 	#[test]
 	fn host_must_be_known_name_with_port() {
 		let ports = [3000, 8080];
-		assert!(host_ok("127.0.0.1:3000", &ports, false));
-		assert!(host_ok("localhost:8080", &ports, false));
-		assert!(!host_ok("evil.example:8080", &ports, false));
-		assert!(!host_ok("127.0.0.1:8000", &ports, false));
-		assert!(!host_ok("127.0.0.1", &ports, false));
+		assert!(host_ok("127.0.0.1:3000", &ports));
+		assert!(host_ok("localhost:8080", &ports));
+		assert!(!host_ok("evil.example:8080", &ports));
+		assert!(!host_ok("127.0.0.1:8000", &ports));
+		assert!(!host_ok("127.0.0.1", &ports));
 	}
 
 	#[test]
-	fn lan_and_tailscale_hosts_need_allow_remote() {
+	fn lan_and_tailscale_hosts_are_rejected() {
 		let ports = [8080];
-		assert!(!host_ok("192.168.1.5:8080", &ports, false));
-		assert!(host_ok("192.168.1.5:8080", &ports, true));
-		assert!(host_ok("100.101.1.2:8080", &ports, true));
-		assert!(!host_ok("8.8.8.8:8080", &ports, true));
+		assert!(!host_ok("192.168.1.5:8080", &ports));
+		assert!(!host_ok("100.101.1.2:8080", &ports));
+		assert!(!host_ok("0.0.0.0:8080", &ports));
 	}
 }
