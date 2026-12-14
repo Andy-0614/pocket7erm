@@ -32,6 +32,9 @@ const I18N = {
 		autostart: "開機自動啟動",
 		open_config: "開啟設定檔",
 		remote: "遠端",
+		win_minimize: "最小化",
+		win_maximize: "最大化或還原",
+		win_close: "關閉（縮到系統匣）",
 		forward: "轉發",
 		history_title: "指令紀錄",
 		history_desc: "下過的指令保留多久，過期自動忘掉",
@@ -98,6 +101,9 @@ const I18N = {
 		autostart: "Start at login",
 		open_config: "Open config file",
 		remote: "Remote",
+		win_minimize: "Minimize",
+		win_maximize: "Maximize or restore",
+		win_close: "Close (to the tray)",
 		forward: "Forwarding",
 		history_title: "Command history",
 		history_desc: "How long typed commands are kept, then forgotten",
@@ -402,6 +408,15 @@ function renderRemote(remote) {
 }
 let remoteUrl = "";
 let lastRemote = null;
+
+// Window buttons. The close button only hides the window to the tray (see CloseRequested in lib.rs).
+// 視窗按鈕。關閉鈕只是把視窗收進系統匣（見 lib.rs 的 CloseRequested）。
+const appWindow = window.__TAURI__.window ? window.__TAURI__.window.getCurrentWindow() : null;
+if (appWindow) {
+	$("win-min").addEventListener("click", () => appWindow.minimize());
+	$("win-max").addEventListener("click", () => appWindow.toggleMaximize());
+	$("win-close").addEventListener("click", () => appWindow.close());
+}
 
 $("remote").addEventListener("click", async () => {
 	const on = $("remote").getAttribute("aria-checked") !== "true";

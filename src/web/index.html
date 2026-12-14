@@ -14,13 +14,20 @@
 	<div class="shell">
 	<div id="error" class="banner" role="alert" hidden></div>
 
-	<header class="top">
+	<!-- The whole bar drags the window; each child needs the attribute too. 整條可拖曳視窗；每個子元素也要加屬性。 -->
+	<header class="top" data-tauri-drag-region>
 		<button id="menu-open" class="icon-button" type="button" data-i18n-label="settings" aria-expanded="false" aria-controls="sidebar">
 			<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>
 		</button>
-		<!-- Logo: replace this heading with the handwritten SVG when the file arrives. -->
-		<!-- Logo：拿到手寫字 SVG 後，用它取代這個標題。 -->
-		<h1 id="logo" data-i18n="app_title">pocket7erm</h1>
+		<!-- Logo: the handwritten SVG (white, traced from the author's own handwriting). 手寫字 SVG（白色，由作者自己的手寫描出）。 -->
+		<h1 id="logo" data-tauri-drag-region><img src="/brand/logo_white.svg" alt="pocket7erm" draggable="false"></h1>
+		<span class="drag-fill" data-tauri-drag-region></span>
+		<!-- Our own window buttons: the system title bar is turned off. 自己的視窗按鈕：系統標題列已關閉。 -->
+		<div class="window-buttons">
+			<button id="win-min" class="icon-button" type="button" data-i18n-label="win_minimize"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+			<button id="win-max" class="icon-button" type="button" data-i18n-label="win_maximize"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="5" y="5" rx="2"/></svg></button>
+			<button id="win-close" class="icon-button" type="button" data-i18n-label="win_close"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+		</div>
 	</header>
 
 	<nav class="tabs">

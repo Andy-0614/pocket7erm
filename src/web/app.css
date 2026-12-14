@@ -90,7 +90,12 @@ select, input {
 /* Top bar: name, power, where traffic goes, settings. */
 /* 頂端列：名稱、電源、流量去向、設定。 */
 .top { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; border-bottom: 1px solid var(--line); }
-.top h1 { margin: 0; font-size: 1.1rem; font-weight: 700; }
+.top h1 { margin: 0; display: grid; align-items: center; }
+/* The image must not catch the mouse, or dragging the title would not move the window. 圖不能吃掉滑鼠事件，否則拖標題移不動視窗。 */
+.top h1 img { height: 24px; width: auto; display: block; pointer-events: none; }
+.drag-fill { flex: 1; align-self: stretch; }
+.window-buttons { display: flex; gap: 2px; margin-right: -6px; }
+.window-buttons .icon-button { width: 40px; min-height: 36px; border-radius: 10px; }
 
 
 /* User tabs. */

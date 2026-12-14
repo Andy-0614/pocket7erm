@@ -3,5 +3,13 @@
 	"identifier": "default",
 	"description": "主視窗可以呼叫自訂指令與接收事件",
 	"windows": ["main"],
-	"permissions": ["core:default"]
+	"permissions": [
+		"core:default",
+		"core:window:allow-start-dragging",
+		"core:window:allow-minimize",
+		"core:window:allow-toggle-maximize",
+		"core:window:allow-internal-toggle-maximize",
+		"core:window:allow-is-maximized",
+		"core:window:allow-close"
+	]
 }
