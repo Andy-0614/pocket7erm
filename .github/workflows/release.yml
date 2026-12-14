@@ -22,7 +22,7 @@ jobs:
         os: [windows-latest, macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Linux packages (Tauri needs them) / Linux 系統套件（Tauri 需要）
         if: matrix.os == 'ubuntu-latest'
