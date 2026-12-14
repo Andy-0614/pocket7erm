@@ -83,6 +83,7 @@ pub fn run() {
 			commands::remove_user,
 			commands::set_web_terminal,
 			commands::open_web_terminal,
+			commands::regenerate_token,
 			commands::set_allow_remote,
 			commands::set_autostart,
 			commands::set_language,

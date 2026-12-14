@@ -383,6 +383,20 @@ pub fn set_web_terminal(
 	Ok(build_view(&ctx))
 }
 
+/// 重新產生 token：舊連結立刻失效，網頁終端機服務重開。連結外流時用。
+#[tauri::command]
+pub fn regenerate_token(app: AppHandle, ctx: State<'_, AppCtx>) -> Result<AppView, String> {
+	let token: String = config::generate_token().map_err(|_| "save_failed".to_string())?;
+	ctx.persist(|path| config::save_string(path, "web_token", &token))?;
+	lock(&ctx.config).web_token = token;
+	// token 寫在每個服務的設定裡，全部停掉重開才會換新
+	for (_, handle) in lock(&ctx.web_servers).drain() {
+		handle.abort();
+	}
+	sync_web_terminals(&app);
+	Ok(build_view(&ctx))
+}
+
 /// 允許或停止手機等其他裝置連進來。會重啟轉發器與終端機服務。
 #[tauri::command]
 pub fn set_allow_remote(

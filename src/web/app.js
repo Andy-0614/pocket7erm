@@ -38,6 +38,9 @@ const I18N = {
 		web_link_hint: "點連結用瀏覽器開啟，或複製。",
 		web_copy: "複製連結",
 		web_copied: "已複製",
+		web_regen: "重新產生連結",
+		web_regen_hint: "舊連結會立刻失效。連結外流時按這個。",
+		web_regen_done: "已換新，舊連結失效",
 		web_secret: "連結含有秘密 token，只給信任的人。",
 		remote_enable: "允許手機與其他裝置連線",
 		remote_hint: "同一個 Wi-Fi 或 Tailscale 下，用手機相機掃這個 QR Code。",
@@ -100,6 +103,9 @@ const I18N = {
 		web_link_hint: "Click the link to open it in your browser, or copy it.",
 		web_copy: "Copy link",
 		web_copied: "Copied",
+		web_regen: "Regenerate link",
+		web_regen_hint: "The old link stops working at once. Use it if the link leaked.",
+		web_regen_done: "Link renewed, the old one is dead",
 		web_secret: "The link contains a secret token. Only share it with people you trust.",
 		remote_enable: "Allow phones and other devices",
 		remote_hint: "On the same Wi-Fi or Tailscale, scan this code with the phone camera.",
@@ -157,6 +163,9 @@ function t(key, values) {
 function applyStaticText() {
 	document.documentElement.lang = lang === "zh-tw" ? "zh-TW" : "en";
 	for (const element of document.querySelectorAll("[data-i18n]")) {
+		if (element.dataset.armed === "true") {
+			continue;
+		}
 		element.textContent = t(element.dataset.i18n);
 	}
 	for (const element of document.querySelectorAll("[data-i18n-placeholder]")) {
@@ -421,6 +430,22 @@ $("web-switch").addEventListener("click", () =>
 $("web-copy").addEventListener("click", () => {
 	if (view && view.web_url) {
 		copyText(view.web_url);
+	}
+});
+$("web-regen").addEventListener("click", async () => {
+	if ($("web-regen").dataset.armed !== "true") {
+		$("web-regen").dataset.armed = "true";
+		$("web-regen").textContent = t("remove_confirm");
+		setTimeout(() => {
+			$("web-regen").dataset.armed = "false";
+			$("web-regen").textContent = t("web_regen");
+		}, 3000);
+		return;
+	}
+	$("web-regen").dataset.armed = "false";
+	$("web-regen").textContent = t("web_regen");
+	if (await call("regenerate_token", {}, $("web-regen"))) {
+		showMessage(t("web_regen_done"));
 	}
 });
 $("open-config").addEventListener("click", () => call("open_config_file", {}, $("open-config")));

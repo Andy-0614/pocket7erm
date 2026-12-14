@@ -155,6 +155,7 @@ pub fn load(path: &Path) -> Result<(Config, bool), ConfigError> {
 	if !path.exists() {
 		let text: String = default_text();
 		fs::write(path, &text).map_err(|error| ConfigError::Io(error.to_string()))?;
+		restrict_to_owner(path);
 		let config: Config =
 			toml::from_str(&text).map_err(|error| ConfigError::Parse(error.to_string()))?;
 		return Ok((config, true));
@@ -253,7 +254,22 @@ fn write_top_level_string(path: &Path, key: &str, value: &str) -> Result<(), Con
 	let text: String =
 		fs::read_to_string(path).map_err(|error| ConfigError::Io(error.to_string()))?;
 	let updated: String = set_top_level_string(&text, key, value);
-	fs::write(path, updated).map_err(|error| ConfigError::Io(error.to_string()))
+	fs::write(path, updated).map_err(|error| ConfigError::Io(error.to_string()))?;
+	restrict_to_owner(path);
+	Ok(())
+}
+
+/// 設定檔裡有 token，Linux 與 macOS 只留給擁有者讀寫（0600）。Windows 靠使用者資料夾本身的權限。
+fn restrict_to_owner(path: &Path) {
+	#[cfg(unix)]
+	{
+		use std::os::unix::fs::PermissionsExt;
+		let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+	}
+	#[cfg(not(unix))]
+	{
+		let _ = path;
+	}
 }
 
 /// 在設定檔文字裡改一個最上層的字串欄位。
