@@ -1,6 +1,12 @@
-# 複製成 config.toml 後修改。config.toml 已在 .gitignore，不會被提交。
-# 沒有設定檔時，程式第一次啟動會在執行檔旁邊自動產生一份預設值。
-# 也可以用環境變數 TRAY_FORWARDER_CONFIG 指定設定檔位置。
+# Tray Forwarder 設定檔（第一次啟動時自動產生）。改完存檔，重新啟動程式才會生效。
+# This is the settings file. Save your changes, then restart the app.
+#
+# 這個程式做什麼：在電腦上開一個「轉發端口」（listen_port）。你的其他程式連到它，
+# 它就把流量轉給「目前選中的使用者」對應的端口。系統匣圖示可以一鍵開關、切換使用者。
+# What it does: apps connect to listen_port, and it forwards to the port of the selected user.
+#
+# 最常改的只有最下面的 [[users]]：name 是名字，target_port 是這個人的服務端口。
+# 想新增使用者，就複製一段 [[users]] 貼在最後面。
 
 # 介面語言：auto（跟系統）、zh-tw、en
 language = "auto"
@@ -8,12 +14,11 @@ language = "auto"
 # 轉發器監聽的端口，只綁 127.0.0.1
 listen_port = 8080
 
-# 網頁控制台端口，只綁 127.0.0.1。手機透過 tailscale serve 代理連進來：
-#   tailscale serve --bg --https=443 http://127.0.0.1:7777
+# 手機 App 連線用的端口（開啟「允許手機連線」後才會監聽）
 control_port = 7777
 
 # 區網模式：同一個 Wi-Fi 的手機不用 Tailscale 也能連。預設關閉。
-# allow_lan = true 時，控制台改綁 0.0.0.0，區網裝置必須帶 lan_token 才能操作。
+# allow_lan = true 時，手機 App 可以從區網或 Tailscale 連進來，必須帶 lan_token。
 # lan_token 留空，程式啟動時會自動產生並寫回這個檔案。
 # 區網是 http 不是 https，token 在網路上是明文，只在信任的家用網路開。
 allow_lan = false
@@ -21,13 +26,10 @@ lan_token = ""
 # 轉發器本身也開放給區網。轉發端口沒有任何驗證，區網裡的任何裝置都能用，請確認網路可信。
 listen_lan = false
 
-# 手機要開的網址，用來產生 QR Code，例如 https://my-pc.my-tailnet.ts.net
-public_url = ""
-
 # 允許操作的 Tailscale 帳號。空的代表只有這台電腦本機能操作。
 allowed_logins = []
 
-# 網頁終端機。預設關閉，開了等於把這台電腦的指令權限給 allowed_logins 裡的人。
+# 讓手機使用這台電腦的終端機。預設關閉，開了等於把指令權限給持有 token 的手機。
 terminal_enabled = false
 # 留空自動選：Windows 用 pwsh（退回 powershell.exe），Linux 用 bash，macOS 用 zsh
 shell = ""

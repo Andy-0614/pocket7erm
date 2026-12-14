@@ -157,6 +157,71 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--blue); out
 
 .message { min-height: 1.5em; margin: 0; color: var(--red); }
 
+.hint { margin: 0 0 10px; color: var(--muted); font-size: 0.9rem; }
+.warn { margin: 8px 0; color: var(--red); font-size: 0.9rem; }
+.url { word-break: break-all; margin-top: 8px; }
+
+input {
+	min-height: 48px;
+	min-width: 0;
+	padding: 0 12px;
+	font: inherit;
+	color: inherit;
+	background: var(--surface);
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+}
+input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+.add-form { display: grid; grid-template-columns: 1fr 110px auto; gap: 8px; margin-top: 12px; }
+
+.user-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.user-row .remove { min-width: 48px; padding: 0 12px; }
+.user-row .remove[data-armed="true"] { border-color: var(--red); color: var(--red); }
+
+.switch {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	width: 100%;
+	margin-bottom: 10px;
+	text-align: left;
+}
+.switch-state {
+	flex: none;
+	min-width: 3.2em;
+	padding: 2px 10px;
+	text-align: center;
+	font-family: var(--mono);
+	font-size: 0.85rem;
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	color: var(--muted);
+}
+.switch[aria-checked="true"] { border-color: var(--green); }
+.switch[aria-checked="true"] .switch-state { color: var(--green); border-color: var(--green); }
+
+.guide {
+	padding: 12px 16px;
+	background: var(--surface);
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+}
+.guide summary { cursor: pointer; font-weight: 600; }
+.guide ol { margin: 10px 0 0; padding-left: 1.3em; display: grid; gap: 6px; color: var(--muted); }
+
+.pick { display: grid; gap: 6px; margin: 12px 0; color: var(--muted); font-size: 0.9rem; }
+.pick select { width: 100%; }
+.qr { display: block; margin: 12px auto; padding: 10px; background: #fff; border-radius: var(--radius); }
+
+.confirm { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.confirm .warn { flex-basis: 100%; margin: 0; }
+.confirm .danger { color: var(--red); border-color: var(--red); }
+
+#config-path { margin-top: 0; }
+.action + .muted { margin-top: 10px; }
+
 [hidden] { display: none !important; }
 
 @media (min-width: 720px) {
