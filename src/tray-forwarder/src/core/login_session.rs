@@ -201,12 +201,13 @@ mod tests {
 	use std::time::Duration;
 	use tokio::time::timeout;
 
-	async fn read_until(rx: &mut mpsc::Receiver<Vec<u8>>, needle: &str) -> String {
+	/// 讀到任一個關鍵字為止。CI 機器沒有 secondary logon 服務時，會回「login failed」而不是「帳號或密碼錯誤」。
+	async fn read_until_any(rx: &mut mpsc::Receiver<Vec<u8>>, needles: &[&str]) -> String {
 		let mut seen = String::new();
 		let found = timeout(Duration::from_secs(15), async {
 			while let Some(chunk) = rx.recv().await {
 				seen.push_str(&String::from_utf8_lossy(&chunk));
-				if seen.contains(needle) {
+				if needles.iter().any(|needle| seen.contains(needle)) {
 					return true;
 				}
 			}
@@ -215,7 +216,7 @@ mod tests {
 		.await;
 		assert!(
 			found.unwrap_or(false),
-			"did not see {needle:?}, got {seen:?}"
+			"did not see {needles:?}, got {seen:?}"
 		);
 		seen
 	}
@@ -227,13 +228,13 @@ mod tests {
 			"\"C:\\Windows\\System32\\cmd.exe\"",
 			None,
 		);
-		read_until(&mut rx, "password").await;
+		read_until_any(&mut rx, &["password"]).await;
 		session.write_input(b"not-a-real-password\r");
-		let seen = read_until(&mut rx, "wrong user name or password").await;
+		let seen = read_until_any(&mut rx, &["wrong user name or password", "login failed"]).await;
 		// 密碼不能被回顯
 		assert!(!seen.contains("not-a-real-password"));
 		// 重新問密碼
-		read_until(&mut rx, "password / ").await;
+		read_until_any(&mut rx, &["password / "]).await;
 	}
 
 	#[tokio::test]
@@ -246,6 +247,6 @@ mod tests {
 		for _ in 0..3 {
 			session.write_input(b"x\r");
 		}
-		read_until(&mut rx, "too many attempts").await;
+		read_until_any(&mut rx, &["too many attempts"]).await;
 	}
 }

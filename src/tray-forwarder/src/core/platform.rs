@@ -34,14 +34,18 @@ pub fn open_url(url: &str) {
 	if !url.starts_with("http://127.0.0.1:") {
 		return;
 	}
-	let mut command: Command = if cfg!(windows) {
-		Command::new("explorer.exe")
+	let mut command: Command;
+	if cfg!(windows) {
+		// explorer.exe 遇到帶 ? 的網址會改開「文件」資料夾，改用系統的網址處理程式
+		command = Command::new("rundll32.exe");
+		command.arg("url.dll,FileProtocolHandler").arg(url);
 	} else if cfg!(target_os = "macos") {
-		Command::new("open")
+		command = Command::new("open");
+		command.arg(url);
 	} else {
-		Command::new("xdg-open")
-	};
-	command.arg(url);
+		command = Command::new("xdg-open");
+		command.arg(url);
+	}
 	if let Err(error) = command.spawn() {
 		tracing::warn!("cannot open url: {error}");
 	}
