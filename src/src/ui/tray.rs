@@ -168,13 +168,14 @@ pub fn show_window(app: &AppHandle) {
 	}
 }
 
-/// 畫一個 32x32 的圓點當圖示，邊緣做一點柔化。顏色用 Tokyo Night 的綠、灰、紅。
+/// Draw a 32x32 dot as the status icon, edges softened. Colors: mint, dusty plum, rose (as in design.md).
+/// 畫一個 32x32 的圓點當狀態圖示，邊緣做一點柔化。顏色用薄荷、灰紫、玫瑰（同 design.md）。
 fn make_icon(kind: IconKind) -> Image<'static> {
 	const SIZE: u32 = 32;
 	let (red, green, blue): (u8, u8, u8) = match kind {
-		IconKind::On => (0x9e, 0xce, 0x6a),
-		IconKind::Off => (0x56, 0x5f, 0x89),
-		IconKind::Error => (0xf7, 0x76, 0x8e),
+		IconKind::On => (0xb5, 0xea, 0xd7),
+		IconKind::Off => (0x6b, 0x5e, 0x78),
+		IconKind::Error => (0xff, 0x9a, 0xa2),
 	};
 	let center: f32 = (SIZE as f32 - 1.0) / 2.0;
 	let radius: f32 = 13.0;
