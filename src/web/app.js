@@ -16,7 +16,6 @@ const I18N = {
 		on: "開",
 		off: "關",
 		target_idle: "目標端口 {port} 目前沒有程式在監聽，連進來會被直接斷線。請先啟動你要轉發的服務。",
-		terminal_user: "終端機身分：{name}",
 		guide_title: "第一次使用？看這裡",
 		guide_step1: "按下面的大按鈕，變成綠色就是開始轉發。",
 		guide_step2: "在「使用者」選一個人，之後的連線都會轉給他的端口。",
@@ -30,16 +29,6 @@ const I18N = {
 		add_user: "新增",
 		remove: "刪除",
 		remove_confirm: "確定？",
-		web_terminal: "瀏覽器終端機",
-		web_hint: "每個使用者的端口就是那個使用者的終端機。用瀏覽器開下面的網址，就是選中使用者的 PowerShell。",
-		web_enable: "開啟瀏覽器終端機",
-		web_link_hint: "點連結用瀏覽器開啟，或複製。",
-		web_copy: "複製連結",
-		web_copied: "已複製",
-		web_regen: "重新產生連結",
-		web_regen_hint: "舊連結會立刻失效。連結外流時按這個。",
-		web_regen_done: "已換新，舊連結失效",
-		web_secret: "連結含有秘密 token，只給信任的人。",
 		terminal: "終端機",
 		terminal_hint: "點上面的使用者分頁，開啟他的終端機。",
 		terminal_ended: "終端機已結束",
@@ -47,7 +36,6 @@ const I18N = {
 		settings: "設定",
 		add_name: "使用者",
 		config_title: "設定檔",
-		link_title: "連結",
 		autostart: "開機自動啟動",
 		open_config: "開啟設定檔",
 		err_unknown_user: "找不到這個使用者",
@@ -72,7 +60,6 @@ const I18N = {
 		on: "ON",
 		off: "OFF",
 		target_idle: "Nothing is listening on target port {port}, so connections are dropped. Start the service you want to forward first.",
-		terminal_user: "Terminal user: {name}",
 		guide_title: "First time? Start here",
 		guide_step1: "Press the big button. Green means forwarding is on.",
 		guide_step2: "Pick a user. New connections go to that user's port.",
@@ -86,16 +73,6 @@ const I18N = {
 		add_user: "Add",
 		remove: "Remove",
 		remove_confirm: "Sure?",
-		web_terminal: "Browser terminal",
-		web_hint: "Each user's port serves that user's terminal. Open the address below in a browser to get the selected user's shell.",
-		web_enable: "Enable browser terminal",
-		web_link_hint: "Click the link to open it in your browser, or copy it.",
-		web_copy: "Copy link",
-		web_copied: "Copied",
-		web_regen: "Regenerate link",
-		web_regen_hint: "The old link stops working at once. Use it if the link leaked.",
-		web_regen_done: "Link renewed, the old one is dead",
-		web_secret: "The link contains a secret token. Only share it with people you trust.",
 		terminal: "Terminal",
 		terminal_hint: "Click a user tab above to open that user's terminal.",
 		terminal_ended: "Terminal ended",
@@ -103,7 +80,6 @@ const I18N = {
 		settings: "Settings",
 		add_name: "User",
 		config_title: "Config file",
-		link_title: "Link",
 		autostart: "Start at login",
 		open_config: "Open config file",
 		err_unknown_user: "Unknown user",
@@ -304,12 +280,6 @@ function render(state) {
 	}
 
 	setSwitch("autostart", "autostart-state", state.autostart);
-	setSwitch("web-switch", "web-switch-state", state.web_terminal);
-	$("web-box").hidden = !state.web_url;
-	if (state.web_url) {
-		$("web-link").textContent = state.web_url;
-		$("web-link").href = state.web_url;
-	}
 
 	$("config-path").textContent = state.config_path;
 }
@@ -344,19 +314,6 @@ async function fillSystemUsers(state) {
 	$("add-port").disabled = empty;
 }
 
-// ---------- 連結與手機 QR ----------
-
-async function copyText(text) {
-	await navigator.clipboard.writeText(text).catch(() => {});
-	showMessage(t("web_copied"));
-}
-
-// 連結不要在 App 視窗裡導向，改交給系統瀏覽器
-$("web-link").addEventListener("click", (event) => {
-	event.preventDefault();
-	invoke("open_web_terminal").catch(() => {});
-});
-
 // ---------- 其他按鈕 ----------
 
 $("toggle").addEventListener("click", () =>
@@ -377,30 +334,6 @@ $("add-form").addEventListener("submit", async (event) => {
 $("autostart").addEventListener("click", () =>
 	call("set_autostart", { enabled: !(view && view.autostart) }, $("autostart"))
 );
-$("web-switch").addEventListener("click", () =>
-	call("set_web_terminal", { enabled: !(view && view.web_terminal) }, $("web-switch"))
-);
-$("web-copy").addEventListener("click", () => {
-	if (view && view.web_url) {
-		copyText(view.web_url);
-	}
-});
-$("web-regen").addEventListener("click", async () => {
-	if ($("web-regen").dataset.armed !== "true") {
-		$("web-regen").dataset.armed = "true";
-		$("web-regen").textContent = t("remove_confirm");
-		setTimeout(() => {
-			$("web-regen").dataset.armed = "false";
-			$("web-regen").textContent = t("web_regen");
-		}, 3000);
-		return;
-	}
-	$("web-regen").dataset.armed = "false";
-	$("web-regen").textContent = t("web_regen");
-	if (await call("regenerate_token", {}, $("web-regen"))) {
-		showMessage(t("web_regen_done"));
-	}
-});
 $("open-config").addEventListener("click", () => call("open_config_file", {}, $("open-config")));
 $("lang-select").addEventListener("change", (event) => call("set_language", { code: event.target.value }));
 
@@ -413,10 +346,69 @@ let terminalUser = null;
 let terminalEnded = false;
 let autoOpened = false;
 
+/**
+ * Shorten a folder for the bottom bar: drive in brackets, home as ~, slashes as /.
+ * C:\\Users -> [C] /Users, C:\\Users\\andy -> [C] ~, C:\\Users\\andy\\x -> [C] ~/x.
+ * 縮短底部列的資料夾：磁碟代號放方括號、家目錄寫 ~、斜線一律 /。
+ */
+function shortDir(raw, user) {
+	let rest = raw.replace(/\\/g, "/");
+	let prefix = "";
+	const drive = /^([A-Za-z]):(\/.*)?$/.exec(rest);
+	if (drive) {
+		prefix = "[" + drive[1].toUpperCase() + "] ";
+		rest = drive[2] || "/";
+	}
+	const who = user.toLowerCase();
+	const lower = rest.toLowerCase();
+	for (const root of ["/users/", "/home/"]) {
+		if (lower === root + who || lower.startsWith(root + who + "/")) {
+			return prefix + "~" + rest.slice(root.length + who.length);
+		}
+	}
+	return prefix + rest;
+}
+
+/** The bottom bar: who the shell runs as, and the folder it reports (start folder until it reports). */
+/** 底部列：shell 的身分，以及它回報的資料夾（還沒回報前顯示起始資料夾）。 */
+function setTermBar(dir) {
+	const bar = $("terminal-user");
+	bar.replaceChildren();
+	const name = document.createElement("span");
+	name.textContent = terminalUser || "";
+	const where = document.createElement("span");
+	where.className = "dir";
+	where.textContent = dir;
+	bar.append(name, where);
+}
+
+/** Shells report their folder with OSC 9;9 (PowerShell) or OSC 7 (bash). */
+/** shell 用 OSC 9;9（PowerShell）或 OSC 7（bash）回報資料夾。 */
+function watchFolder() {
+	terminal.parser.registerOscHandler(9, (data) => {
+		const match = /^9;"?(.*?)"?$/.exec(data);
+		if (match) {
+			setTermBar(shortDir(match[1], terminalUser || ""));
+		}
+		return true;
+	});
+	terminal.parser.registerOscHandler(7, (data) => {
+		const match = /^file:\/\/[^/]*(\/.*)$/.exec(data);
+		if (match) {
+			let path = decodeURIComponent(match[1]);
+			if (/^\/[A-Za-z]:/.test(path)) {
+				path = path.slice(1);
+			}
+			setTermBar(shortDir(path, terminalUser || ""));
+		}
+		return true;
+	});
+}
+
 function openTerminal() {
 	terminalEnded = false;
 	terminalUser = view ? view.current_user : null;
-	$("terminal-user").textContent = t("terminal_user", { name: terminalUser || "" });
+	setTermBar("~");
 	$("terminal-wrap").hidden = false;
 	$("terminal-empty").hidden = true;
 	terminal = new Terminal({
@@ -429,6 +421,7 @@ function openTerminal() {
 	terminal.loadAddon(fitAddon);
 	terminal.open($("terminal"));
 	fitAddon.fit();
+	watchFolder();
 
 	// 複製貼上：有選取文字時 Ctrl+C 是複製（沒選取才是中斷），Ctrl+V 與 Ctrl+Shift+C/V 照常
 	terminal.attachCustomKeyEventHandler((event) => {

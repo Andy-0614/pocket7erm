@@ -29,28 +29,6 @@ pub fn open_file(path: &Path) {
 	}
 }
 
-/// 用系統預設瀏覽器開網址。只給程式自己產生的 http://127.0.0.1 網址用，不經過 shell。
-pub fn open_url(url: &str) {
-	if !url.starts_with("http://127.0.0.1:") {
-		return;
-	}
-	let mut command: Command;
-	if cfg!(windows) {
-		// explorer.exe 遇到帶 ? 的網址會改開「文件」資料夾，改用系統的網址處理程式
-		command = Command::new("rundll32.exe");
-		command.arg("url.dll,FileProtocolHandler").arg(url);
-	} else if cfg!(target_os = "macos") {
-		command = Command::new("open");
-		command.arg(url);
-	} else {
-		command = Command::new("xdg-open");
-		command.arg(url);
-	}
-	if let Err(error) = command.spawn() {
-		tracing::warn!("cannot open url: {error}");
-	}
-}
-
 /// 目前登入這台電腦的帳號名稱。
 pub fn current_user() -> String {
 	std::env::var("USERNAME")

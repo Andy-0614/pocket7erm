@@ -1,9 +1,8 @@
-// rust 1.96 + tauri 2 + axum 0.8 + tokio 1.54
+// rust 1.96 + tauri 2 + tokio 1.54
 // App 的組裝：讀設定、建立共用狀態、註冊畫面指令、啟動系統匣與背景服務。
 
 mod core;
 mod ui;
-mod web_terminal;
 
 // 讓各模組可以用 crate::state、crate::config 這類短路徑
 use crate::core::{autostart, config, forwarder, i18n, platform, state, terminal};
@@ -51,15 +50,6 @@ pub fn run() {
 			let _ = config::save_current_user(&config_path, &config.current_user);
 		}
 	}
-	// 網頁終端機要有 token：第一次沒有就產生並存回設定檔
-	if config_error.is_none()
-		&& config.web_terminal
-		&& config.web_token.trim().is_empty()
-		&& let Ok(token) = config::generate_token()
-	{
-		let _ = config::save_string(&config_path, "web_token", &token);
-		config.web_token = token;
-	}
 	let lang: Lang = Lang::resolve(&config.language);
 	let config_error: Option<String> = config_error.map(|detail| lang.err_config(&detail));
 
@@ -81,9 +71,6 @@ pub fn run() {
 			commands::list_system_users,
 			commands::add_user,
 			commands::remove_user,
-			commands::set_web_terminal,
-			commands::open_web_terminal,
-			commands::regenerate_token,
 			commands::set_autostart,
 			commands::set_language,
 			commands::open_config_file,
@@ -103,7 +90,6 @@ pub fn run() {
 			let handle = app.handle().clone();
 			tray::create(&handle)?;
 			commands::start_forwarder(&handle);
-			commands::sync_web_terminals(&handle);
 			commands::start_watcher(&handle);
 			// 開機自動啟動時帶 --hidden，只放系統匣，不彈出視窗
 			let hidden: bool = std::env::args().any(|argument| argument == "--hidden");

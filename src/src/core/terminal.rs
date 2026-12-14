@@ -64,6 +64,9 @@ impl Session {
 		let mut command = CommandBuilder::new(&launch.program);
 		command.args(&launch.args);
 		command.env("TERM", "xterm-256color");
+		if let Some((key, value)) = cwd_report_env(&launch.program) {
+			command.env(key, value);
+		}
 		if let Some(dir) = &launch.cwd {
 			command.cwd(dir);
 		}
@@ -171,11 +174,48 @@ impl Launch {
 	pub fn plain(shell: &str) -> Launch {
 		Launch {
 			program: shell.to_string(),
-			args: Vec::new(),
+			args: cwd_report_args(shell),
 			cwd: home_dir(),
 			login_as: None,
 		}
 	}
+}
+
+/// Make PowerShell print its current folder (OSC 9;9) before every prompt, so the window can show it.
+/// It runs after the user's profile and only wraps `prompt`, so the profile is left alone.
+/// 讓 PowerShell 每次顯示提示字元前回報目前資料夾（OSC 9;9），視窗才能顯示。
+/// 它在使用者的 profile 之後執行，只包住 `prompt`，不動 profile。
+fn cwd_report_args(shell: &str) -> Vec<String> {
+	let name: String = Path::new(shell)
+		.file_stem()
+		.map(|stem| stem.to_string_lossy().to_ascii_lowercase())
+		.unwrap_or_default();
+	if name != "pwsh" && name != "powershell" {
+		return Vec::new();
+	}
+	let script: &str = "$global:__p7=$function:prompt; function global:prompt { $e=[char]27; ($e+']9;9;'+$PWD.ProviderPath+$e+'\\') + (& $global:__p7) }";
+	vec![
+		"-NoLogo".to_string(),
+		"-NoExit".to_string(),
+		"-Command".to_string(),
+		script.to_string(),
+	]
+}
+
+/// Same idea for bash: report the folder with OSC 7 through PROMPT_COMMAND.
+/// bash 同樣的做法：用 PROMPT_COMMAND 以 OSC 7 回報資料夾。
+fn cwd_report_env(shell: &str) -> Option<(&'static str, &'static str)> {
+	let name: String = Path::new(shell)
+		.file_stem()
+		.map(|stem| stem.to_string_lossy().to_ascii_lowercase())
+		.unwrap_or_default();
+	if name == "bash" {
+		return Some((
+			"PROMPT_COMMAND",
+			"printf '\\033]7;file://%s%s\\033\\\\' \"$HOSTNAME\" \"$PWD\"",
+		));
+	}
+	None
 }
 
 /// 依「選中的使用者」決定終端機怎麼開。
