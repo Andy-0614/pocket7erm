@@ -5,8 +5,8 @@
 # 它就把流量轉給「目前選中的使用者」對應的端口。系統匣圖示可以一鍵開關、切換使用者。
 # What it does: apps connect to listen_port, and it forwards to the port of the selected user.
 #
-# 最常改的只有最下面的 [[users]]：name 是名字，target_port 是這個人的服務端口。
-# 想新增使用者，就複製一段 [[users]] 貼在最後面。
+# 使用者是這台電腦真實存在的帳號。建議在程式視窗裡新增，不用改這個檔案。
+# name 是帳號名，target_port 是這個帳號的服務端口。
 
 # 介面語言：auto（跟系統）、zh-tw、en
 language = "auto"
@@ -35,12 +35,8 @@ terminal_enabled = false
 shell = ""
 
 # 上次選的使用者，程式會自動更新
-current_user = "alice"
+current_user = "me"
 
 [[users]]
-name = "alice"
-target_port = 3001
-
-[[users]]
-name = "bob"
-target_port = 3002
+name = "me"
+target_port = 3000

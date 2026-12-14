@@ -54,6 +54,14 @@ pub fn system_users() -> Vec<String> {
 	build_user_list(&current, admins, &folders)
 }
 
+/// 預設使用者：清單第一個（目前登入的帳號），查不到就用 "user"。
+pub fn default_user() -> String {
+	system_users()
+		.into_iter()
+		.next()
+		.unwrap_or_else(|| "user".to_string())
+}
+
 /// 把目前使用者、管理帳號與家目錄資料夾名稱整理成清單，去掉系統內建的假帳號與重複。
 pub fn build_user_list(current: &str, admins: &[&str], folders: &[String]) -> Vec<String> {
 	const SKIP: [&str; 8] = [

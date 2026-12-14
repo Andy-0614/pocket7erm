@@ -20,7 +20,7 @@ const I18N = {
 		guide_step1: "按下面的大按鈕，變成綠色就是開始轉發。",
 		guide_step2: "在「使用者」選一個人，之後的連線都會轉給他的端口。",
 		guide_step3: "你的程式改連 127.0.0.1:{port}，流量就會轉到選中使用者的端口。",
-		guide_step4: "要新增使用者，在「使用者」下面填名字和端口，按新增，不用改檔案。",
+		guide_step4: "要新增使用者，在「使用者」下面選這台電腦的帳號、填端口，按新增，不用改檔案。",
 		guide_step5: "關掉這個視窗，程式會繼續在右下角系統匣執行。",
 		users: "使用者",
 		err_not_system_user: "這個帳號不存在於這台電腦",
@@ -77,7 +77,7 @@ const I18N = {
 		guide_step1: "Press the big button. Green means forwarding is on.",
 		guide_step2: "Pick a user. New connections go to that user's port.",
 		guide_step3: "Point your app at 127.0.0.1:{port}. Traffic goes to the selected user's port.",
-		guide_step4: "To add a user, fill in a name and a port under Users and press Add. No file editing.",
+		guide_step4: "To add a user, pick an account of this computer and enter a port under Users, then press Add. No file editing.",
 		guide_step5: "Closing this window keeps the app running in the system tray.",
 		users: "Users",
 		err_not_system_user: "This account does not exist on this computer",
@@ -455,6 +455,10 @@ function openTerminal() {
 		.then((id) => {
 			terminalId = id;
 			terminal.focus();
+			// 開窗第一步先問「我是誰、在哪」。pwsh 的 pwd 與 bash 的 pwd 都能用
+			invoke("terminal_write", { id: id, data: "whoami\r" })
+				.then(() => invoke("terminal_write", { id: id, data: "pwd\r" }))
+				.catch(() => {});
 		})
 		.catch((error) => {
 			terminal.write("\r\n" + messageFor(error) + "\r\n");

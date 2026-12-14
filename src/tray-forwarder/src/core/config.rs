@@ -41,6 +41,8 @@ pub struct Config {
 
 impl Default for Config {
 	fn default() -> Config {
+		// 預設只有一個使用者：目前登入這台電腦的帳號
+		let first_user: String = crate::core::platform::default_user();
 		Config {
 			language: "auto".to_string(),
 			listen_port: 8080,
@@ -51,17 +53,11 @@ impl Default for Config {
 			shell: String::new(),
 			terminal_enabled: false,
 			allowed_logins: Vec::new(),
-			current_user: "alice".to_string(),
-			users: vec![
-				UserEntry {
-					name: "alice".to_string(),
-					target_port: 3001,
-				},
-				UserEntry {
-					name: "bob".to_string(),
-					target_port: 3002,
-				},
-			],
+			current_user: first_user.clone(),
+			users: vec![UserEntry {
+				name: first_user,
+				target_port: 3000,
+			}],
 		}
 	}
 }
@@ -164,12 +160,19 @@ pub fn generate_token() -> Result<String, ConfigError> {
 /// 第一次啟動時寫出去的設定檔，內容就是 config.example.toml（附註解，給人看得懂）。
 const DEFAULT_TEMPLATE: &str = include_str!("../../config.example.toml");
 
+/// 範本裡的 "me" 換成這台電腦目前的使用者名稱（toml 字串要跳脫反斜線與引號）。
+fn default_text() -> String {
+	let user: String = crate::core::platform::default_user();
+	DEFAULT_TEMPLATE.replace("\"me\"", &quote_toml(&user))
+}
+
 /// 讀設定檔。檔案不存在就寫入附註解的預設檔。回傳 (設定, 是否為第一次啟動)。
 pub fn load(path: &Path) -> Result<(Config, bool), ConfigError> {
 	if !path.exists() {
-		fs::write(path, DEFAULT_TEMPLATE).map_err(|error| ConfigError::Io(error.to_string()))?;
-		let config: Config = toml::from_str(DEFAULT_TEMPLATE)
-			.map_err(|error| ConfigError::Parse(error.to_string()))?;
+		let text: String = default_text();
+		fs::write(path, &text).map_err(|error| ConfigError::Io(error.to_string()))?;
+		let config: Config =
+			toml::from_str(&text).map_err(|error| ConfigError::Parse(error.to_string()))?;
 		return Ok((config, true));
 	}
 	let text: String =
@@ -316,7 +319,7 @@ mod tests {
 	fn duplicate_user_name_is_invalid() {
 		let mut config = Config::default();
 		config.users.push(UserEntry {
-			name: "alice".to_string(),
+			name: config.users[0].name.clone(),
 			target_port: 3003,
 		});
 		assert!(matches!(config.validate(), Err(ConfigError::Invalid(_))));
@@ -331,7 +334,7 @@ mod tests {
 
 	#[test]
 	fn template_matches_default_config() {
-		let parsed: Config = toml::from_str(DEFAULT_TEMPLATE).unwrap();
+		let parsed: Config = toml::from_str(&default_text()).unwrap();
 		assert_eq!(parsed, Config::default());
 	}
 
@@ -356,13 +359,13 @@ mod tests {
 		let path = temp_file("save_user");
 		let _ = fs::remove_file(&path);
 		load(&path).unwrap();
-		save_current_user(&path, "bob").unwrap();
+		save_current_user(&path, "someone").unwrap();
 		let text = fs::read_to_string(&path).unwrap();
 		assert!(text.contains("# Tray Forwarder"));
 		assert!(text.contains("[[users]]"));
 		let (config, _) = load(&path).unwrap();
-		assert_eq!(config.current_user, "bob");
-		assert_eq!(config.users.len(), 2);
+		assert_eq!(config.current_user, "someone");
+		assert_eq!(config.users.len(), 1);
 	}
 
 	#[test]
@@ -405,7 +408,7 @@ mod tests {
 		assert!(config.terminal_enabled);
 		assert!(config.allow_lan);
 		assert_eq!(config.language, "zh-tw");
-		assert_eq!(config.users.len(), 2);
+		assert_eq!(config.users.len(), 1);
 	}
 
 	#[test]
