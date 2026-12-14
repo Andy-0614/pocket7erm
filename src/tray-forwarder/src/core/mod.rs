@@ -1,12 +1,11 @@
 // rust 1.96
 // core：只放邏輯與資料，不引入任何視窗、WebView 或 UI 套件。
-// 同一份 core 可以接 App 視窗、HTTP（手機）、命令列或測試。
+// 同一份 core 可以接 App 視窗、命令列或測試。
 
 pub mod autostart;
 pub mod config;
 pub mod forwarder;
 pub mod i18n;
-pub mod pairing;
 pub mod platform;
 pub mod state;
 pub mod terminal;

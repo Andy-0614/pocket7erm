@@ -19,20 +19,10 @@ pub struct Config {
 	pub language: String,
 	/// 轉發器監聽的端口（只綁 127.0.0.1）
 	pub listen_port: u16,
-	/// 手機 App 連線用的端口（開啟 allow_lan 後才會監聽）
-	pub control_port: u16,
-	/// 是否允許手機連線（綁 0.0.0.0，區網與 Tailscale 都連得到）。一律要帶 lan_token
-	pub allow_lan: bool,
 	/// 轉發器是否開放給區網（綁 0.0.0.0）。轉發端口沒有任何驗證，只在信任的網路開
 	pub listen_lan: bool,
-	/// 區網連線用的 token。allow_lan 開著而這裡是空的，啟動時自動產生並存回檔案
-	pub lan_token: String,
 	/// 終端機用的 shell，留空就自動選
 	pub shell: String,
-	/// 是否讓手機使用終端機。預設關閉，開了等於把這台電腦的指令權限給持有 token 的手機
-	pub terminal_enabled: bool,
-	/// 允許操作的 Tailscale 帳號（Tailscale-User-Login 標頭），例如 you@example.com
-	pub allowed_logins: Vec<String>,
 	/// 上次選的使用者，程式會自動更新
 	pub current_user: String,
 	/// 使用者清單
@@ -46,13 +36,8 @@ impl Default for Config {
 		Config {
 			language: "auto".to_string(),
 			listen_port: 8080,
-			control_port: 7777,
-			allow_lan: false,
 			listen_lan: false,
-			lan_token: String::new(),
 			shell: String::new(),
-			terminal_enabled: false,
-			allowed_logins: Vec::new(),
 			current_user: first_user.clone(),
 			users: vec![UserEntry {
 				name: first_user,
@@ -84,17 +69,9 @@ impl std::error::Error for ConfigError {}
 impl Config {
 	/// 檢查設定值。有問題就回報原因，不讓程式帶著壞設定啟動。
 	pub fn validate(&self) -> Result<(), ConfigError> {
-		if self.listen_port == 0 || self.control_port == 0 {
-			return Err(ConfigError::Invalid("ports must not be 0".to_string()));
-		}
-		if self.listen_port == self.control_port {
+		if self.listen_port == 0 {
 			return Err(ConfigError::Invalid(
-				"listen_port and control_port must differ".to_string(),
-			));
-		}
-		if self.allow_lan && self.lan_token.trim().len() < 16 {
-			return Err(ConfigError::Invalid(
-				"lan_token must be at least 16 characters when allow_lan is on".to_string(),
+				"listen_port must not be 0".to_string(),
 			));
 		}
 		if self.users.is_empty() {
@@ -146,17 +123,6 @@ pub fn default_path() -> PathBuf {
 	PathBuf::from("config.toml")
 }
 
-/// 產生隨機 token：24 個隨機位元組轉成 48 個十六進位字元。
-pub fn generate_token() -> Result<String, ConfigError> {
-	let mut bytes = [0u8; 24];
-	getrandom::fill(&mut bytes).map_err(|error| ConfigError::Io(error.to_string()))?;
-	let mut token = String::with_capacity(48);
-	for byte in bytes {
-		token.push_str(&format!("{byte:02x}"));
-	}
-	Ok(token)
-}
-
 /// 第一次啟動時寫出去的設定檔，內容就是 config.example.toml（附註解，給人看得懂）。
 const DEFAULT_TEMPLATE: &str = include_str!("../../config.example.toml");
 
@@ -177,13 +143,8 @@ pub fn load(path: &Path) -> Result<(Config, bool), ConfigError> {
 	}
 	let text: String =
 		fs::read_to_string(path).map_err(|error| ConfigError::Io(error.to_string()))?;
-	let mut config: Config =
+	let config: Config =
 		toml::from_str(&text).map_err(|error| ConfigError::Parse(error.to_string()))?;
-	// 開了區網卻沒有 token：自動產生並寫回檔案，使用者不用自己想
-	if config.allow_lan && config.lan_token.trim().is_empty() {
-		config.lan_token = generate_token()?;
-		write_top_level_string(path, "lan_token", &config.lan_token)?;
-	}
 	config.validate()?;
 	Ok((config, false))
 }
@@ -193,12 +154,31 @@ pub fn save_current_user(path: &Path, name: &str) -> Result<(), ConfigError> {
 	write_top_level_string(path, "current_user", name)
 }
 
-/// 改一個最上層的布林欄位（例如 allow_lan、terminal_enabled），不動註解與其他內容。
-pub fn save_bool(path: &Path, key: &str, value: bool) -> Result<(), ConfigError> {
-	let text: String =
-		fs::read_to_string(path).map_err(|error| ConfigError::Io(error.to_string()))?;
-	let updated: String = set_top_level_value(&text, key, &value.to_string());
-	fs::write(path, updated).map_err(|error| ConfigError::Io(error.to_string()))
+/// 只留下這台電腦真實存在的帳號。清單變空就放回預設帳號。
+/// 回傳 (新清單, 新的目前使用者, 有沒有改動)。
+pub fn keep_real_users(
+	users: &[UserEntry],
+	current: &str,
+	real: &[String],
+	fallback: &UserEntry,
+) -> (Vec<UserEntry>, String, bool) {
+	let mut kept: Vec<UserEntry> = Vec::new();
+	for user in users {
+		if real.iter().any(|name| name == &user.name) {
+			kept.push(user.clone());
+		}
+	}
+	if kept.is_empty() {
+		kept.push(fallback.clone());
+	}
+	let current_ok: bool = kept.iter().any(|user| user.name == current);
+	let new_current: String = if current_ok {
+		current.to_string()
+	} else {
+		kept[0].name.clone()
+	};
+	let changed: bool = kept.len() != users.len() || new_current != current;
+	(kept, new_current, changed)
 }
 
 /// 改一個最上層的字串欄位（例如 language），不動註解與其他內容。
@@ -302,17 +282,9 @@ mod tests {
 
 	#[test]
 	fn partial_file_uses_defaults_for_missing_fields() {
-		let config: Config = toml::from_str("control_port = 9000").unwrap();
-		assert_eq!(config.control_port, 9000);
-		assert_eq!(config.listen_port, 8080);
-		assert!(!config.terminal_enabled);
-	}
-
-	#[test]
-	fn same_listen_and_control_port_is_invalid() {
-		let mut config = Config::default();
-		config.control_port = config.listen_port;
-		assert!(matches!(config.validate(), Err(ConfigError::Invalid(_))));
+		let config: Config = toml::from_str("listen_port = 9000").unwrap();
+		assert_eq!(config.listen_port, 9000);
+		assert!(!config.listen_lan);
 	}
 
 	#[test]
@@ -396,17 +368,12 @@ mod tests {
 	}
 
 	#[test]
-	fn save_bool_and_string_round_trip() {
+	fn save_string_round_trip() {
 		let path = temp_file("save_flags");
 		let _ = fs::remove_file(&path);
 		load(&path).unwrap();
-		save_bool(&path, "terminal_enabled", true).unwrap();
-		save_bool(&path, "allow_lan", true).unwrap();
 		save_string(&path, "language", "zh-tw").unwrap();
-		save_string(&path, "lan_token", "abcdefabcdefabcdef").unwrap();
 		let (config, _) = load(&path).unwrap();
-		assert!(config.terminal_enabled);
-		assert!(config.allow_lan);
 		assert_eq!(config.language, "zh-tw");
 		assert_eq!(config.users.len(), 1);
 	}
@@ -423,8 +390,8 @@ mod tests {
 	#[test]
 	fn set_top_level_string_inserts_before_first_table_when_missing() {
 		let text = "listen_port = 1\n\n[[users]]\nname = \"x\"\n";
-		let updated = set_top_level_string(text, "lan_token", "abc");
-		let token_at = updated.find("lan_token").unwrap();
+		let updated = set_top_level_string(text, "language", "abc");
+		let token_at = updated.find("language").unwrap();
 		let table_at = updated.find("[[users]]").unwrap();
 		assert!(token_at < table_at);
 	}
@@ -438,36 +405,59 @@ mod tests {
 	}
 
 	#[test]
-	fn generated_token_is_long_hex_and_unique() {
-		let first = generate_token().unwrap();
-		let second = generate_token().unwrap();
-		assert_eq!(first.len(), 48);
-		assert!(first.chars().all(|c| c.is_ascii_hexdigit()));
-		assert_ne!(first, second);
-	}
-
-	#[test]
-	fn allow_lan_without_token_is_invalid() {
-		let config = Config {
-			allow_lan: true,
-			..Config::default()
-		};
-		assert!(matches!(config.validate(), Err(ConfigError::Invalid(_))));
-	}
-
-	#[test]
-	fn load_fills_missing_lan_token_and_saves_it() {
-		let path = temp_file("lan_token");
-		fs::write(&path, "allow_lan = true").unwrap();
-		let (config, _) = load(&path).unwrap();
-		assert_eq!(config.lan_token.len(), 48);
-		assert_eq!(load(&path).unwrap().0.lan_token, config.lan_token);
-	}
-
-	#[test]
 	fn broken_toml_is_parse_error() {
 		let path = temp_file("broken");
 		fs::write(&path, "listen_port = [").unwrap();
 		assert!(matches!(load(&path), Err(ConfigError::Parse(_))));
+	}
+
+	#[test]
+	fn keep_real_users_drops_fake_accounts() {
+		let users = vec![
+			UserEntry {
+				name: "alice".to_string(),
+				target_port: 3001,
+			},
+			UserEntry {
+				name: "andy".to_string(),
+				target_port: 3005,
+			},
+		];
+		let real = vec!["andy".to_string()];
+		let fallback = UserEntry {
+			name: "andy".to_string(),
+			target_port: 3000,
+		};
+		let (kept, current, changed) = keep_real_users(&users, "alice", &real, &fallback);
+		assert_eq!(kept.len(), 1);
+		assert_eq!(kept[0].target_port, 3005);
+		assert_eq!(current, "andy");
+		assert!(changed);
+	}
+
+	#[test]
+	fn keep_real_users_falls_back_when_none_real() {
+		let users = vec![UserEntry {
+			name: "bob".to_string(),
+			target_port: 3002,
+		}];
+		let fallback = UserEntry {
+			name: "andy".to_string(),
+			target_port: 3000,
+		};
+		let (kept, current, _) = keep_real_users(&users, "bob", &["andy".to_string()], &fallback);
+		assert_eq!(kept, vec![fallback]);
+		assert_eq!(current, "andy");
+	}
+
+	#[test]
+	fn keep_real_users_unchanged_when_all_real() {
+		let users = vec![UserEntry {
+			name: "andy".to_string(),
+			target_port: 3000,
+		}];
+		let fallback = users[0].clone();
+		let (_, _, changed) = keep_real_users(&users, "andy", &["andy".to_string()], &fallback);
+		assert!(!changed);
 	}
 }

@@ -76,35 +76,6 @@
 		</section>
 
 		<section>
-			<h2 data-i18n="phone">Phone</h2>
-			<p class="hint" data-i18n="phone_hint">Let the phone app control this computer over the same Wi-Fi or Tailscale.</p>
-			<button id="allow-lan" class="switch" type="button" role="switch" aria-checked="false">
-				<span data-i18n="phone_allow">Allow phone access</span>
-				<span class="switch-state" id="allow-lan-state"></span>
-			</button>
-			<div id="pairing" hidden>
-				<label class="pick">
-					<span data-i18n="phone_address">Address</span>
-					<select id="pairing-select"></select>
-				</label>
-				<img id="pairing-qr" class="qr" alt="QR code" width="240" height="240">
-				<p id="pairing-url" class="muted url"></p>
-				<p class="warn" data-i18n="phone_secret">Anyone who scans this code can control forwarding. Keep it private.</p>
-				<p id="pairing-empty" class="hint" hidden data-i18n="phone_no_address">No reachable address found. Connect to Wi-Fi or Tailscale first.</p>
-
-				<button id="allow-terminal" class="switch" type="button" role="switch" aria-checked="false">
-					<span data-i18n="phone_terminal">Let the phone use this computer's terminal</span>
-					<span class="switch-state" id="allow-terminal-state"></span>
-				</button>
-				<div id="terminal-confirm" class="confirm" hidden>
-					<p class="warn" data-i18n="phone_terminal_warn">This gives the phone full command access to this computer. Only enable it if you trust the phone.</p>
-					<button id="terminal-confirm-yes" type="button" class="danger" data-i18n="phone_terminal_yes">I understand, enable</button>
-					<button id="terminal-confirm-no" type="button" data-i18n="cancel">Cancel</button>
-				</div>
-			</div>
-		</section>
-
-		<section>
 			<h2 data-i18n="settings">Settings</h2>
 			<button id="autostart" class="switch" type="button" role="switch" aria-checked="false">
 				<span data-i18n="autostart">Start at login</span>

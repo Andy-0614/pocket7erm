@@ -1,4 +1,4 @@
-# rust 1.96 + tauri 2 + axum 0.8 + tokio 1.54 + portable-pty 0.9
+# rust 1.96 + tauri 2 + tokio 1.54 + portable-pty 0.9
 
 [package]
 # 套件名稱，也是編譯出來的執行檔名稱（tray-forwarder.exe）
@@ -8,12 +8,12 @@ version = "0.1.0"
 edition = "2024"
 # 最低需要的 rustc 版本，太舊的編譯器會直接報錯而不是亂編
 rust-version = "1.96"
-description = "轉發器 App：一鍵開關、切換使用者、轉發到本機端口，手機可遠端操作"
+description = "轉發器桌面 App：一鍵開關、切換使用者、轉發到本機端口，附內建終端機"
 
 [lib]
-# 手機版需要 lib（cdylib、staticlib），桌面版用 rlib 給 main.rs 呼叫
+# main.rs 只是薄薄一層，實際程式放在 lib，方便測試
 name = "tray_forwarder_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -22,13 +22,9 @@ tauri-build = { version = "2", features = [] }
 # --- App 外殼：視窗、系統匣、前端打包 ---
 tauri = { version = "2", features = ["tray-icon"] }
 
-# --- 非同步與網路 ---
+# --- 非同步 ---
 # 非同步執行環境；只開需要的功能，不用 "full"，縮小執行檔
 tokio = { version = "1.54", features = ["rt-multi-thread", "net", "io-util", "sync", "macros", "time"] }
-# 給手機 App 連的遠端 API（含 WebSocket 終端機）；沒有任何網頁畫面
-axum = { version = "0.8", features = ["ws"] }
-# 串流工具，SSE 要用
-futures-util = "0.3"
 
 # --- 終端機 ---
 # 開 PTY（Windows 用 ConPTY），讓子程序以為自己在真的終端機裡
@@ -42,12 +38,6 @@ toml = "1.2"
 # --- 小功能 ---
 # 開機自啟
 auto-launch = "0.6"
-# 產生配對用的 QR Code（SVG）
-qrcode = "0.15"
-# 列出本機網卡位址（區網、Tailscale）
-local-ip-address = "0.6"
-# 產生隨機 token
-getrandom = "0.4"
 # 偵測系統語系
 sys-locale = "0.3"
 
@@ -66,6 +56,3 @@ codegen-units = 1
 strip = true
 # 出錯直接結束，不展開堆疊，再縮小一些
 panic = "abort"
-
-[dev-dependencies]
-tower = { version = "0.5", features = ["util"] }

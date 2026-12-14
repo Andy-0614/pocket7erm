@@ -14,24 +14,10 @@ language = "auto"
 # 轉發器監聽的端口，只綁 127.0.0.1
 listen_port = 8080
 
-# 手機 App 連線用的端口（開啟「允許手機連線」後才會監聽）
-control_port = 7777
-
-# 區網模式：同一個 Wi-Fi 的手機不用 Tailscale 也能連。預設關閉。
-# allow_lan = true 時，手機 App 可以從區網或 Tailscale 連進來，必須帶 lan_token。
-# lan_token 留空，程式啟動時會自動產生並寫回這個檔案。
-# 區網是 http 不是 https，token 在網路上是明文，只在信任的家用網路開。
-allow_lan = false
-lan_token = ""
-# 轉發器本身也開放給區網。轉發端口沒有任何驗證，區網裡的任何裝置都能用，請確認網路可信。
+# 轉發器本身也開放給區網（綁 0.0.0.0）。轉發端口沒有任何驗證，區網裡的任何裝置都能用，請確認網路可信。
 listen_lan = false
 
-# 允許操作的 Tailscale 帳號。空的代表只有這台電腦本機能操作。
-allowed_logins = []
-
-# 讓手機使用這台電腦的終端機。預設關閉，開了等於把指令權限給持有 token 的手機。
-terminal_enabled = false
-# 留空自動選：Windows 用 pwsh（退回 powershell.exe），Linux 用 bash，macOS 用 zsh
+# 視窗裡終端機用的 shell。留空自動選：Windows 用 pwsh（退回 powershell.exe），Linux 用 bash，macOS 用 zsh
 shell = ""
 
 # 上次選的使用者，程式會自動更新

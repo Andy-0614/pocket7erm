@@ -106,13 +106,6 @@ impl Lang {
 			Lang::En => format!("Cannot open forwarding port {port}: {detail}"),
 		}
 	}
-
-	pub fn err_remote_port(self, port: u16, detail: &str) -> String {
-		match self {
-			Lang::ZhTw => format!("手機連線端口 {port} 開不了：{detail}"),
-			Lang::En => format!("Cannot open phone access port {port}: {detail}"),
-		}
-	}
 }
 
 #[cfg(test)]

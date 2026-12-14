@@ -34,19 +34,7 @@ const I18N = {
 		terminal_open: "開啟終端機",
 		terminal_close: "關閉",
 		terminal_ended: "終端機已結束",
-		phone: "手機",
-		phone_hint: "讓手機 App 透過同一個 Wi-Fi 或 Tailscale 控制這台電腦。",
-		phone_allow: "允許手機連線",
-		phone_address: "位址",
-		phone_secret: "掃到這個 QR Code 的人就能控制轉發，請不要給別人看。",
-		phone_no_address: "找不到手機連得到的位址，請先連上 Wi-Fi 或 Tailscale。",
-		phone_terminal: "讓手機使用這台電腦的終端機",
-		phone_terminal_warn: "這會讓手機取得這台電腦的完整指令權限。只有信任這支手機時才開。",
-		phone_terminal_yes: "我了解，開啟",
 		cancel: "取消",
-		kind_tailscale: "Tailscale",
-		kind_lan: "區網",
-		kind_virtual: "虛擬網卡（手機通常連不到）",
 		settings: "設定",
 		autostart: "開機自動啟動",
 		open_config: "開啟設定檔",
@@ -59,7 +47,6 @@ const I18N = {
 		err_config_broken: "設定檔有問題，修好之前不能改設定",
 		err_save_failed: "存到設定檔失敗",
 		err_autostart_failed: "設定開機啟動失敗",
-		err_phone_access_off: "請先開啟「允許手機連線」",
 		err_bad_language: "不支援的語言",
 		err_generic: "發生錯誤：{code}",
 	},
@@ -91,19 +78,7 @@ const I18N = {
 		terminal_open: "Open terminal",
 		terminal_close: "Close",
 		terminal_ended: "Terminal ended",
-		phone: "Phone",
-		phone_hint: "Let the phone app control this computer over the same Wi-Fi or Tailscale.",
-		phone_allow: "Allow phone access",
-		phone_address: "Address",
-		phone_secret: "Anyone who scans this code can control forwarding. Keep it private.",
-		phone_no_address: "No reachable address found. Connect to Wi-Fi or Tailscale first.",
-		phone_terminal: "Let the phone use this computer's terminal",
-		phone_terminal_warn: "This gives the phone full command access to this computer. Only enable it if you trust the phone.",
-		phone_terminal_yes: "I understand, enable",
 		cancel: "Cancel",
-		kind_tailscale: "Tailscale",
-		kind_lan: "LAN",
-		kind_virtual: "Virtual adapter (phone usually cannot reach)",
 		settings: "Settings",
 		autostart: "Start at login",
 		open_config: "Open config file",
@@ -116,7 +91,6 @@ const I18N = {
 		err_config_broken: "The config file has a problem. Settings cannot change until it is fixed",
 		err_save_failed: "Could not save the config file",
 		err_autostart_failed: "Could not change start at login",
-		err_phone_access_off: "Turn on Allow phone access first",
 		err_bad_language: "Unsupported language",
 		err_generic: "Something went wrong: {code}",
 	},
@@ -124,8 +98,6 @@ const I18N = {
 
 let view = null;
 let lang = "en";
-let lastAllowLan = null;
-let pairing = [];
 
 const $ = (id) => document.getElementById(id);
 
@@ -272,14 +244,7 @@ function render(state) {
 	renderUsers(state);
 	fillSystemUsers(state);
 
-	setSwitch("allow-lan", "allow-lan-state", state.allow_lan);
-	setSwitch("allow-terminal", "allow-terminal-state", state.terminal_enabled);
 	setSwitch("autostart", "autostart-state", state.autostart);
-	$("pairing").hidden = !state.allow_lan;
-	if (state.allow_lan && lastAllowLan !== true) {
-		refreshPairing();
-	}
-	lastAllowLan = state.allow_lan;
 
 	$("config-path").textContent = state.config_path;
 
@@ -319,59 +284,6 @@ async function fillSystemUsers(state) {
 	select.disabled = empty;
 	$("add-port").disabled = empty;
 }
-
-// ---------- 手機配對 ----------
-
-async function refreshPairing() {
-	try {
-		const result = await invoke("pairing_info");
-		pairing = result.addresses;
-	} catch (error) {
-		pairing = [];
-	}
-	const select = $("pairing-select");
-	select.replaceChildren();
-	pairing.forEach((address, index) => {
-		const option = document.createElement("option");
-		option.value = String(index);
-		option.textContent = t("kind_" + address.kind) + "  " + address.adapter;
-		select.append(option);
-	});
-	$("pairing-empty").hidden = pairing.length > 0;
-	showPairing(0);
-}
-
-function showPairing(index) {
-	const address = pairing[index];
-	const image = $("pairing-qr");
-	image.hidden = !address;
-	$("pairing-select").hidden = !address;
-	$("pairing-url").textContent = address ? address.url.replace(/token=.*/, "token=…") : "";
-	if (address) {
-		image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(address.svg);
-	}
-}
-
-$("pairing-select").addEventListener("change", (event) => showPairing(Number(event.target.value)));
-$("allow-lan").addEventListener("click", () =>
-	call("set_allow_lan", { enabled: !(view && view.allow_lan) }, $("allow-lan"))
-);
-
-// 手機使用終端機：開啟前要再確認一次
-$("allow-terminal").addEventListener("click", () => {
-	if (view && view.terminal_enabled) {
-		call("set_terminal_enabled", { enabled: false }, $("allow-terminal"));
-	} else {
-		$("terminal-confirm").hidden = false;
-	}
-});
-$("terminal-confirm-yes").addEventListener("click", async () => {
-	await call("set_terminal_enabled", { enabled: true }, $("terminal-confirm-yes"));
-	$("terminal-confirm").hidden = true;
-});
-$("terminal-confirm-no").addEventListener("click", () => {
-	$("terminal-confirm").hidden = true;
-});
 
 // ---------- 其他按鈕 ----------
 

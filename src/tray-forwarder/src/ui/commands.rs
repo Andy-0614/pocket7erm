@@ -8,15 +8,12 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::Serialize;
-use tauri::async_runtime::JoinHandle;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tracing::{info, warn};
 
 use crate::config::{self, Config, ConfigError};
 use crate::i18n::Lang;
-use crate::pairing::{self, Address};
-use crate::remote::{self, WebContext, WebSettings};
 use crate::state::{SharedState, UserEntry};
 use crate::terminal::{self, Session};
 use crate::{autostart, forwarder, platform, tray};
@@ -32,7 +29,6 @@ pub struct AppCtx {
 	pub lang: Mutex<Lang>,
 	/// 執行中才有的錯誤，例如端口被占用
 	pub error: Mutex<Option<String>>,
-	pub remote: Mutex<Option<JoinHandle<()>>>,
 	pub terminals: Mutex<HashMap<u32, Session>>,
 	pub next_terminal: AtomicU32,
 }
@@ -61,7 +57,6 @@ impl AppCtx {
 			first_run,
 			lang: Mutex::new(lang),
 			error: Mutex::new(None),
-			remote: Mutex::new(None),
 			terminals: Mutex::new(HashMap::new()),
 			next_terminal: AtomicU32::new(1),
 		}
@@ -89,8 +84,6 @@ pub struct AppView {
 	pub current_user: String,
 	pub users: Vec<UserEntry>,
 	pub listen_port: u16,
-	pub allow_lan: bool,
-	pub terminal_enabled: bool,
 	pub autostart: bool,
 	pub language: String,
 	pub config_path: String,
@@ -107,8 +100,6 @@ pub fn build_view(ctx: &AppCtx) -> AppView {
 		current_user: snapshot.current_user,
 		users: snapshot.users,
 		listen_port: config.listen_port,
-		allow_lan: config.allow_lan,
-		terminal_enabled: config.terminal_enabled,
 		autostart: autostart::is_enabled(),
 		language: config.language,
 		config_path: ctx.config_path.display().to_string(),
@@ -153,49 +144,6 @@ pub fn start_forwarder(app: &AppHandle) {
 			Err(error) => set_error(&app_handle, lang.err_forward_port(port, &error.to_string())),
 		}
 	});
-}
-
-/// 依目前設定啟動、重啟或停止「手機連線」服務。
-pub fn apply_remote(app: &AppHandle) {
-	let ctx = app.state::<AppCtx>();
-	if let Some(old) = lock(&ctx.remote).take() {
-		old.abort();
-	}
-	if ctx.config_error.is_some() {
-		return;
-	}
-	let config: Config = lock(&ctx.config).clone();
-	if !config.allow_lan {
-		return;
-	}
-	let settings = WebSettings {
-		allowed_logins: config.allowed_logins.clone(),
-		terminal_enabled: config.terminal_enabled,
-		shell: config.shell.clone(),
-		allow_lan: true,
-		lan_token: config.lan_token.clone(),
-	};
-	let context = WebContext {
-		state: Arc::clone(&ctx.state),
-		settings: Arc::new(settings),
-	};
-	let lang: Lang = *lock(&ctx.lang);
-	let port: u16 = config.control_port;
-	let app_handle: AppHandle = app.clone();
-	let handle = tauri::async_runtime::spawn(async move {
-		let listener = match remote::bind(port, true).await {
-			Ok(listener) => listener,
-			Err(error) => {
-				set_error(&app_handle, lang.err_remote_port(port, &error.to_string()));
-				return;
-			}
-		};
-		info!("phone access listening on port {port}");
-		if let Err(error) = remote::serve(listener, context).await {
-			warn!("phone access stopped: {error}");
-		}
-	});
-	*lock(&ctx.remote) = Some(handle);
 }
 
 /// 狀態一變就存檔、重畫系統匣、通知畫面。
@@ -266,7 +214,7 @@ pub fn add_user(ctx: State<'_, AppCtx>, name: String, target_port: u32) -> Resul
 	let port: u16 = u16::try_from(target_port).map_err(|_| "bad_port".to_string())?;
 	let reserved: Vec<u16> = {
 		let config = lock(&ctx.config);
-		vec![config.listen_port, config.control_port]
+		vec![config.listen_port]
 	};
 	let entry = UserEntry {
 		name,
@@ -287,38 +235,6 @@ pub fn remove_user(ctx: State<'_, AppCtx>, name: String) -> Result<AppView, Stri
 }
 
 // ---------- 畫面呼叫的指令：設定 ----------
-
-/// 允許或停止手機連線。第一次開啟會自動產生 token。
-#[tauri::command]
-pub fn set_allow_lan(
-	app: AppHandle,
-	ctx: State<'_, AppCtx>,
-	enabled: bool,
-) -> Result<AppView, String> {
-	let needs_token: bool = enabled && lock(&ctx.config).lan_token.trim().is_empty();
-	if needs_token {
-		let token: String = config::generate_token().map_err(|_| "save_failed".to_string())?;
-		ctx.persist(|path| config::save_string(path, "lan_token", &token))?;
-		lock(&ctx.config).lan_token = token;
-	}
-	ctx.persist(|path| config::save_bool(path, "allow_lan", enabled))?;
-	lock(&ctx.config).allow_lan = enabled;
-	apply_remote(&app);
-	Ok(build_view(&ctx))
-}
-
-/// 允許或禁止手機使用這台電腦的終端機。
-#[tauri::command]
-pub fn set_terminal_enabled(
-	app: AppHandle,
-	ctx: State<'_, AppCtx>,
-	enabled: bool,
-) -> Result<AppView, String> {
-	ctx.persist(|path| config::save_bool(path, "terminal_enabled", enabled))?;
-	lock(&ctx.config).terminal_enabled = enabled;
-	apply_remote(&app);
-	Ok(build_view(&ctx))
-}
 
 #[tauri::command]
 pub fn set_autostart(ctx: State<'_, AppCtx>, enabled: bool) -> Result<AppView, String> {
@@ -350,42 +266,6 @@ pub fn set_language(
 #[tauri::command]
 pub fn open_config_file(ctx: State<'_, AppCtx>) {
 	platform::open_file(&ctx.config_path);
-}
-
-// ---------- 畫面呼叫的指令：手機配對 ----------
-
-#[derive(Serialize)]
-pub struct Pairing {
-	pub addresses: Vec<AddressWithQr>,
-}
-
-#[derive(Serialize)]
-pub struct AddressWithQr {
-	#[serde(flatten)]
-	pub address: Address,
-	pub svg: String,
-}
-
-/// 手機配對資料：每個可連的位址與它的 QR Code。沒有開啟手機連線時回傳錯誤代碼。
-#[tauri::command]
-pub fn pairing_info(ctx: State<'_, AppCtx>) -> Result<Pairing, String> {
-	let (allow, port, token): (bool, u16, String) = {
-		let config = lock(&ctx.config);
-		(
-			config.allow_lan,
-			config.control_port,
-			config.lan_token.clone(),
-		)
-	};
-	if !allow {
-		return Err("phone_access_off".to_string());
-	}
-	let mut addresses: Vec<AddressWithQr> = Vec::new();
-	for address in pairing::addresses(port, &token) {
-		let svg: String = pairing::qr_svg(&address.url)?;
-		addresses.push(AddressWithQr { address, svg });
-	}
-	Ok(Pairing { addresses })
 }
 
 // ---------- 畫面呼叫的指令：終端機 ----------

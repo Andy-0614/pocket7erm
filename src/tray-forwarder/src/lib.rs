@@ -2,11 +2,10 @@
 // App 的組裝：讀設定、建立共用狀態、註冊畫面指令、啟動系統匣與背景服務。
 
 mod core;
-mod remote;
 mod ui;
 
 // 讓各模組可以用 crate::state、crate::config 這類短路徑
-use crate::core::{autostart, config, forwarder, i18n, pairing, platform, state, terminal};
+use crate::core::{autostart, config, forwarder, i18n, platform, state, terminal};
 use crate::ui::{commands, tray};
 
 use std::path::PathBuf;
@@ -17,7 +16,7 @@ use tracing::{error, info};
 use crate::commands::AppCtx;
 use crate::config::Config;
 use crate::i18n::Lang;
-use crate::state::AppState;
+use crate::state::{AppState, UserEntry};
 
 pub fn run() {
 	tracing_subscriber::fmt().with_target(false).init();
@@ -34,6 +33,23 @@ pub fn run() {
 				(Config::default(), Some(error.to_string()), false)
 			}
 		};
+	let mut config: Config = config;
+	// 舊設定裡不是這台電腦真實帳號的使用者（例如範例的 alice、bob）直接移除
+	if config_error.is_none() {
+		let real: Vec<String> = platform::system_users();
+		let fallback = UserEntry {
+			name: platform::default_user(),
+			target_port: 3000,
+		};
+		let (users, current, changed) =
+			config::keep_real_users(&config.users, &config.current_user, &real, &fallback);
+		if changed {
+			config.users = users;
+			config.current_user = current;
+			let _ = config::save_users(&config_path, &config.users);
+			let _ = config::save_current_user(&config_path, &config.current_user);
+		}
+	}
 	let lang: Lang = Lang::resolve(&config.language);
 	let config_error: Option<String> = config_error.map(|detail| lang.err_config(&detail));
 
@@ -55,12 +71,9 @@ pub fn run() {
 			commands::list_system_users,
 			commands::add_user,
 			commands::remove_user,
-			commands::set_allow_lan,
-			commands::set_terminal_enabled,
 			commands::set_autostart,
 			commands::set_language,
 			commands::open_config_file,
-			commands::pairing_info,
 			commands::terminal_open,
 			commands::terminal_write,
 			commands::terminal_resize,
@@ -77,7 +90,6 @@ pub fn run() {
 			let handle = app.handle().clone();
 			tray::create(&handle)?;
 			commands::start_forwarder(&handle);
-			commands::apply_remote(&handle);
 			commands::start_watcher(&handle);
 			// 開機自動啟動時帶 --hidden，只放系統匣，不彈出視窗
 			let hidden: bool = std::env::args().any(|argument| argument == "--hidden");
