@@ -1,0 +1,46 @@
+# Bug report form. Fields are bilingual. 錯誤回報表單，欄位為雙語。
+name: Bug report / 錯誤回報
+description: Something does not work. / 有東西不能用。
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please do not paste passwords, tokens, or your Tailscale link. / 請不要貼密碼、token 或你的 Tailscale 連結。
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened? / 發生了什麼事？
+      description: What you did, what you expected, what you got. / 你做了什麼、預期什麼、實際看到什麼。
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it happen? / 在哪裡發生？
+      options:
+        - Desktop window / 桌面視窗
+        - Phone page (remote) / 手機頁面（遠端）
+        - Installer or release / 安裝檔或 release
+        - Other / 其他
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version / 版本
+      placeholder: v0.1.1
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System / 系統
+      description: Windows, macOS or Linux with version. Phone model if it is the phone page. / 作業系統與版本；手機頁面請寫手機型號。
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Screenshot or messages / 截圖或訊息
+      description: Remove anything private first. / 先遮掉私人內容。

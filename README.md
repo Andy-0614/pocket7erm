@@ -6,7 +6,7 @@
 
 A small Windows tray app that gives your PC a persistent PowerShell you can also open from your own phone, like a simple SSH. Each person runs it on their own PC and uses it only from their own phone.
 
-![pocket7erm window with the sidebar open](docs/images/window_sidebar.png)
+![pocket7erm window with the sidebar open](docs/images/window_sidebar_en.png)
 
 ### Features
 
@@ -40,7 +40,7 @@ MIT, see [LICENSE](LICENSE). Bundled fonts and libraries keep their own licenses
 
 放在系統匣的 Windows 小程式，讓你的電腦有一個常駐的 PowerShell，也能用自己的手機打開，像簡易版 SSH。每個人在自己的電腦上執行，只用自己的手機連。
 
-![pocket7erm 視窗與側邊欄](docs/images/window_sidebar.png)
+![pocket7erm 視窗與側邊欄](docs/images/window_sidebar_zh.png)
 
 ### 功能
 
