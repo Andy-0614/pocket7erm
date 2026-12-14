@@ -39,6 +39,7 @@ const XTERM_JS: &str = include_str!("../../web/vendor/xterm.js");
 const XTERM_CSS: &str = include_str!("../../web/vendor/xterm.css");
 const FIT_JS: &str = include_str!("../../web/vendor/addon-fit.js");
 const EXTRAS_JS: &str = include_str!("../../web/term_extras.js");
+const FAVICON: &str = include_str!("../../web/favicon.svg");
 const MONO_FONT: &[u8] = include_bytes!("../../web/vendor/fonts/AnnotationMono-VF.ttf");
 const CJK_FONT: &[u8] = include_bytes!("../../web/vendor/fonts/jf-openhuninn-2.1.ttf");
 
@@ -51,6 +52,7 @@ pub fn router(ctx: Arc<RemoteCtx>) -> Router {
 		.route("/addon-fit.js", get(|| asset(FIT_JS, "text/javascript")))
 		.route("/term_extras.js", get(|| asset(EXTRAS_JS, "text/javascript")))
 		.route("/xterm.css", get(|| asset(XTERM_CSS, "text/css")))
+		.route("/favicon.svg", get(|| asset(FAVICON, "image/svg+xml")))
 		.route("/fonts/AnnotationMono-VF.ttf", get(|| font(MONO_FONT)))
 		.route("/fonts/jf-openhuninn-2.1.ttf", get(|| font(CJK_FONT)))
 		.route("/ws", get(socket))
