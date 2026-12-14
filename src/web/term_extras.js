@@ -115,6 +115,10 @@ window.TermExtras = (function () {
 
 		/** 打字（含手機鍵盤）：黏住的 Ctrl、Alt 套在這個字上。Alt 是前面加 ESC。 */
 		function typed(data) {
+			// The page may veto automatic terminal replies (see remote.js). 頁面可以擋掉終端機的自動回覆（見 remote.js）。
+			if (options.ignoreInput && options.ignoreInput(data)) {
+				return;
+			}
 			if (state.fn && FN_KEYS[data]) {
 				clearMods();
 				options.send(FN_KEYS[data]);

@@ -25,25 +25,79 @@ term.open(document.getElementById("term"));
 const socket = new WebSocket(`wss://${location.host}/ws`);
 socket.binaryType = "arraybuffer";
 
-function sendSize() {
-	fit.fit();
-	if (socket.readyState === WebSocket.OPEN) {
-		socket.send(`r${term.cols},${term.rows}`);
+// Tell the shell the size only when it really changed, and only after it settled.
+// Each resize makes the shell repaint its prompt line, which wipes what you were typing.
+// 大小真的變了、而且穩定後才通知 shell。每次改大小 shell 都會重畫提示列，會把正在打的字洗掉。
+let sentSize = "";
+let sizeTimer = 0;
+function pushSize() {
+	if (socket.readyState !== WebSocket.OPEN) {
+		return;
+	}
+	const size = `r${term.cols},${term.rows}`;
+	if (size !== sentSize) {
+		sentSize = size;
+		socket.send(size);
 	}
 }
+function sendSize() {
+	fit.fit();
+	clearTimeout(sizeTimer);
+	sizeTimer = setTimeout(pushSize, 250);
+}
+
+// While old output is replayed, the terminal answers old questions in it (cursor position, focus).
+// Those answers are stale: typed into the shell they show up as garbage and eat real keys.
+// 重播舊輸出時，終端機會回答裡面舊的詢問（游標位置、焦點）。這些回答已過期，送進 shell 會變亂碼並吃掉真正的按鍵。
+const AUTO_REPLY = /^\x1b\[(?:\d+;\d+R|[IO]|[?>]?[\d;]*c)$/;
+let replaying = false;
+let firstFrame = true;
+
+// Round trip time, measured by the page itself over the same socket.
+// 來回延遲，由頁面自己在同一條連線上量。
+let latency = "";
+function showBar() {
+	bar.textContent = latency ? `${TEXT.live} · ${latency}` : TEXT.live;
+}
+function ping() {
+	if (socket.readyState === WebSocket.OPEN) {
+		socket.send(`p${performance.now()}`);
+	}
+}
+setInterval(ping, 5000);
 
 socket.addEventListener("open", () => {
-	bar.textContent = TEXT.live;
-	sendSize();
+	showBar();
+	fit.fit();
+	pushSize();
+	ping();
 	term.focus();
 });
 socket.addEventListener("message", (event) => {
 	if (typeof event.data === "string") {
+		if (event.data.startsWith("p")) {
+			// Answer to our ping. 這是對我們 ping 的回應
+			latency = `${Math.round(performance.now() - Number(event.data.slice(1)))} ms`;
+			showBar();
+			return;
+		}
 		// "x" = the shell ended. "x" 代表 shell 結束
 		bar.textContent = TEXT.ended;
 		return;
 	}
-	term.write(new Uint8Array(event.data));
+	const bytes = new Uint8Array(event.data);
+	if (firstFrame) {
+		// The first frame is the saved history. A very short one is a brand new shell, which really
+		// is waiting for the terminal to answer its startup question, so it is not muted.
+		// 第一包是保存的歷史。很短代表是全新的 shell，它真的在等終端機回答啟動時的詢問，所以不擋。
+		firstFrame = false;
+		replaying = bytes.length > 1500;
+		term.write(bytes, () => {
+			replaying = false;
+		});
+		return;
+	}
+	term.write(bytes);
 });
 socket.addEventListener("close", () => {
 	bar.textContent = TEXT.lost;
@@ -58,14 +112,14 @@ TermExtras.attach({
 			socket.send(`i${keys}`);
 		}
 	},
+	ignoreInput: (data) => replaying && AUTO_REPLY.test(data),
 	keysEl: document.getElementById("keys"),
 	element: document.getElementById("term"),
 });
 // A new font size changes the grid, so tell the shell.
 // 字體大小改變會讓欄列數變動，要通知 shell。
 term.onResize(() => {
-	if (socket.readyState === WebSocket.OPEN) {
-		socket.send(`r${term.cols},${term.rows}`);
-	}
+	clearTimeout(sizeTimer);
+	sizeTimer = setTimeout(pushSize, 250);
 });
 window.addEventListener("resize", sendSize);

@@ -185,7 +185,16 @@ async fn bridge(ctx: Arc<RemoteCtx>, mut socket: WebSocket) {
 				Err(RecvError::Closed) => return,
 			},
 			incoming = socket.recv() => match incoming {
-				Some(Ok(Message::Text(text))) => handle_text(&shell, text.as_str()),
+				Some(Ok(Message::Text(text))) => {
+					// "p<time>" is a latency ping: echo it back unchanged. "p<時間>" 是延遲測量，原樣回傳。
+					if text.as_str().starts_with('p') {
+						if socket.send(Message::Text(text)).await.is_err() {
+							break;
+						}
+					} else {
+						handle_text(&shell, text.as_str());
+					}
+				}
 				Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
 				Some(Ok(_)) => {}
 			},
