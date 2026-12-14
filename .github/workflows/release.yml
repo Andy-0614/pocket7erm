@@ -33,8 +33,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src
 
       - name: Tauri CLI / Tauri 命令列工具
         run: cargo install tauri-cli --version "^2" --locked
@@ -44,7 +42,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          projectPath: src
+          projectPath: .
           tauriScript: cargo tauri
           tagName: ${{ github.ref_name }}
           releaseName: pocket7erm ${{ github.ref_name }}

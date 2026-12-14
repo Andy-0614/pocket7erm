@@ -32,7 +32,7 @@ Anyone who passes the Tailscale identity check can run any command on your PC. N
 
 ### Build
 
-Rust 1.96 and Tauri 2. From the `src` folder: `cargo test`, then `cargo tauri build`.
+Rust 1.96 and Tauri 2. From the project root: `cargo test`, then `cargo tauri build`.
 
 ### License
 
@@ -66,7 +66,7 @@ MIT, see [LICENSE](LICENSE). Bundled fonts and libraries keep their own licenses
 
 ### 建置
 
-Rust 1.96 與 Tauri 2。在 `src` 資料夾執行 `cargo test`，再 `cargo tauri build`。
+Rust 1.96 與 Tauri 2。在專案根目錄執行 `cargo test`，再 `cargo tauri build`。
 
 ### 授權
 

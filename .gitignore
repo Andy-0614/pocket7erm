@@ -2,4 +2,4 @@ target/
 node_modules/
 .claude/temp/
 config.toml
-/src/gen/
+/gen/

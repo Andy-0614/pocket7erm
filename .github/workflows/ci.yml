@@ -13,9 +13,6 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        working-directory: src
     steps:
       - uses: actions/checkout@v4
 
@@ -30,8 +27,6 @@ jobs:
           components: clippy
 
       - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src
 
       - name: 編譯
         run: cargo build --all-targets
