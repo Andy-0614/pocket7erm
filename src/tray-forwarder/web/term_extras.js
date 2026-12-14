@@ -1,4 +1,5 @@
-// 原生 js。終端機的手機輔助：按鍵列（Esc、可黏住的 Ctrl 與 Alt、方向鍵、Home 等）與雙指縮放字體。
+// 原生 js。終端機的手機輔助：按鍵列（Esc、可黏住的 Ctrl、Alt、Fn、四個方向鍵）與雙指縮放字體。
+// Fn 是黏住的修飾鍵：Fn 加數字鍵是 F1 到 F12，Fn 加方向鍵是 Home、End、PgUp、PgDn。
 // Ctrl、Alt 可以和方向鍵組合，例如 Ctrl+Alt+上 送出 ESC [ 1 ; 7 A。
 // 視窗內的終端機與瀏覽器終端機頁面共用這一份。
 "use strict";
@@ -13,22 +14,30 @@ window.TermExtras = (function () {
 	// 其餘直接送 seq。
 	const KEYS = [
 		{ label: "Esc", seq: "\x1b" },
-		{ label: "Tab", seq: "\t" },
 		{ label: "Ctrl", type: "mod", mod: "ctrl" },
 		{ label: "Alt", type: "mod", mod: "alt" },
-		{ label: "Up", type: "csi", number: "1", final: "A", icon: "\u2191" },
-		{ label: "Down", type: "csi", number: "1", final: "B", icon: "\u2193" },
-		{ label: "Left", type: "csi", number: "1", final: "D", icon: "\u2190" },
-		{ label: "Right", type: "csi", number: "1", final: "C", icon: "\u2192" },
-		{ label: "Home", type: "csi", number: "1", final: "H" },
-		{ label: "End", type: "csi", number: "1", final: "F" },
-		{ label: "PgUp", type: "csi", number: "5", final: "~" },
-		{ label: "PgDn", type: "csi", number: "6", final: "~" },
-		{ label: "|", seq: "|" },
-		{ label: "~", seq: "~" },
-		{ label: "/", seq: "/" },
-		{ label: "-", seq: "-" },
+		{ label: "Fn", type: "mod", mod: "fn" },
+		{ label: "Left", type: "csi", number: "1", final: "D", icon: "\u2190", fn: { number: "1", final: "H" } },
+		{ label: "Right", type: "csi", number: "1", final: "C", icon: "\u2192", fn: { number: "1", final: "F" } },
+		{ label: "Up", type: "csi", number: "1", final: "A", icon: "\u2191", fn: { number: "5", final: "~" } },
+		{ label: "Down", type: "csi", number: "1", final: "B", icon: "\u2193", fn: { number: "6", final: "~" } },
 	];
+
+	// Fn 按住時，數字鍵變功能鍵：1 到 9 是 F1 到 F9，0 是 F10，- 是 F11，= 是 F12
+	const FN_KEYS = {
+		"1": "\x1bOP",
+		"2": "\x1bOQ",
+		"3": "\x1bOR",
+		"4": "\x1bOS",
+		"5": "\x1b[15~",
+		"6": "\x1b[17~",
+		"7": "\x1b[18~",
+		"8": "\x1b[19~",
+		"9": "\x1b[20~",
+		"0": "\x1b[21~",
+		"-": "\x1b[23~",
+		"=": "\x1b[24~",
+	};
 
 	/** xterm 的修飾鍵代碼：1 + Alt(2) + Ctrl(4)。Ctrl+Alt 是 7，Ctrl 是 5，Alt 是 3。 */
 	function modifierCode(ctrl, alt) {
@@ -67,7 +76,7 @@ window.TermExtras = (function () {
 	function attach(options) {
 		const term = options.term;
 		const fit = options.fit;
-		const state = { ctrl: false, alt: false };
+		const state = { ctrl: false, alt: false, fn: false };
 		const modButtons = [];
 
 		function refreshMods() {
@@ -79,11 +88,17 @@ window.TermExtras = (function () {
 		function clearMods() {
 			state.ctrl = false;
 			state.alt = false;
+			state.fn = false;
 			refreshMods();
 		}
 
 		/** 打字（含手機鍵盤）：黏住的 Ctrl、Alt 套在這個字上。Alt 是前面加 ESC。 */
 		function typed(data) {
+			if (state.fn && FN_KEYS[data]) {
+				clearMods();
+				options.send(FN_KEYS[data]);
+				return;
+			}
 			let out = data;
 			if (state.ctrl) {
 				out = toControl(out);
@@ -118,7 +133,9 @@ window.TermExtras = (function () {
 				});
 			} else if (key.type === "csi") {
 				button.addEventListener("click", () => {
-					options.send(csiSequence(key, state.ctrl, state.alt));
+					// Fn 加方向鍵：左 Home、右 End、上 PgUp、下 PgDn
+					const target = state.fn ? key.fn : key;
+					options.send(csiSequence(target, state.ctrl, state.alt));
 					clearMods();
 					term.focus();
 				});
