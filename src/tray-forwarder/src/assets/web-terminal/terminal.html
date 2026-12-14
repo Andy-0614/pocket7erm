@@ -3,7 +3,7 @@
 <html lang="en">
 <head>
 	<meta charset="utf-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+	<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 	<title>Terminal</title>
 	<link rel="stylesheet" href="/vendor/xterm.css">
 	<style>
@@ -13,25 +13,21 @@
 		#status { color: #9ece6a; }
 		#status.bad { color: #f7768e; }
 		#term { flex: 1; min-height: 0; padding: 6px; }
-		.keys { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; background: #1a1b26; border-top: 1px solid #2f334d; }
-		.keys button { min-width: 48px; min-height: 44px; padding: 0 12px; font: inherit; color: inherit; background: #24283b; border: 1px solid #2f334d; border-radius: 10px; }
+		.keys { display: grid; gap: 6px; padding: 8px; background: #1a1b26; border-top: 1px solid #2f334d; }
+		.keys-row { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+		.keys-row::-webkit-scrollbar { display: none; }
+		.keys button { flex: none; min-width: 48px; min-height: 44px; padding: 0 12px; font: inherit; color: inherit; background: #24283b; border: 1px solid #2f334d; border-radius: 10px; }
 		.keys button:active { transform: scale(0.96); }
+		.keys button[aria-pressed="true"] { border-color: #7aa2f7; color: #7aa2f7; }
 	</style>
 </head>
 <body>
 	<header><strong id="title"></strong><span id="status"></span></header>
 	<div id="term"></div>
-	<div class="keys" id="keys">
-		<button type="button" data-seq="&#27;">Esc</button>
-		<button type="button" data-seq="&#9;">Tab</button>
-		<button type="button" data-seq="&#3;">Ctrl+C</button>
-		<button type="button" data-seq="&#27;[A">Up</button>
-		<button type="button" data-seq="&#27;[B">Down</button>
-		<button type="button" data-seq="&#27;[D">Left</button>
-		<button type="button" data-seq="&#27;[C">Right</button>
-	</div>
+	<div class="keys" id="keys"></div>
 	<script src="/vendor/xterm.js"></script>
 	<script src="/vendor/addon-fit.js"></script>
+	<script src="/term_extras.js"></script>
 	<script>
 	"use strict";
 	const TEXT = {
@@ -48,7 +44,7 @@
 
 	const term = new Terminal({
 		fontFamily: '"JetBrains Mono", ui-monospace, Consolas, monospace',
-		fontSize: 14,
+		fontSize: TermExtras.loadSize(14),
 		cursorBlink: true,
 		theme: { background: "#16161e", foreground: "#c0caf5", cursor: "#7aa2f7" },
 	});
@@ -59,7 +55,7 @@
 
 	const token = new URLSearchParams(location.search).get("token") || "";
 	const scheme = location.protocol === "https:" ? "wss" : "ws";
-	const socket = new WebSocket(scheme + "://" + location.host + "/ws?token=" + encodeURIComponent(token));
+	const socket = new WebSocket(scheme + "://" + location.host + "/ws?token=" + encodeURIComponent(token) + "&cols=" + term.cols + "&rows=" + term.rows);
 	socket.binaryType = "arraybuffer";
 	const send = (message) => {
 		if (socket.readyState === WebSocket.OPEN) {
@@ -82,9 +78,26 @@
 		status.className = "bad";
 		status.textContent = opened ? t("closed") : t("bad");
 	};
-	term.onData((data) => send({ t: "i", d: data }));
+	TermExtras.attach({
+		term: term,
+		fit: fit,
+		send: (data) => send({ t: "i", d: data }),
+		keysEl: document.getElementById("keys"),
+		element: document.getElementById("term"),
+	});
 	term.onResize(() => send({ t: "r", c: term.cols, r: term.rows }));
 	window.addEventListener("resize", () => fit.fit());
+	// 手機鍵盤彈出時，頁面高度跟著可視區縮小，功能鍵列才會浮在鍵盤上方、終端機不被蓋住
+	if (window.visualViewport) {
+		const follow = () => {
+			document.body.style.height = window.visualViewport.height + "px";
+			window.scrollTo(0, 0);
+			fit.fit();
+		};
+		window.visualViewport.addEventListener("resize", follow);
+		window.visualViewport.addEventListener("scroll", follow);
+		follow();
+	}
 
 	// 複製貼上：有選取時 Ctrl+C 是複製，沒選取才是中斷
 	term.attachCustomKeyEventHandler((event) => {
@@ -102,13 +115,6 @@
 			return false;
 		}
 		return true;
-	});
-	document.getElementById("keys").addEventListener("click", (event) => {
-		const button = event.target.closest("button[data-seq]");
-		if (button) {
-			send({ t: "i", d: button.dataset.seq });
-			term.focus();
-		}
 	});
 	</script>
 </body>

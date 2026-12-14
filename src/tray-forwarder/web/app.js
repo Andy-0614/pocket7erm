@@ -34,10 +34,18 @@ const I18N = {
 		web_terminal: "瀏覽器終端機",
 		web_hint: "每個使用者的端口就是那個使用者的終端機。用瀏覽器開下面的網址，就是選中使用者的 PowerShell。",
 		web_enable: "開啟瀏覽器終端機",
-		web_open: "用瀏覽器開啟",
-		web_copy: "複製網址",
+		web_link_hint: "點連結用瀏覽器開啟，或複製。",
+		web_copy: "複製連結",
 		web_copied: "已複製",
-		web_secret: "網址含有秘密 token，只給信任的人。",
+		web_secret: "連結含有秘密 token，只給信任的人。",
+		remote_enable: "允許手機與其他裝置連線",
+		remote_hint: "同一個 Wi-Fi 或 Tailscale 下，用手機相機掃這個 QR Code。",
+		remote_address: "位址",
+		remote_none: "找不到手機連得到的位址，請先連上 Wi-Fi 或 Tailscale。",
+		remote_warn: "區網是純 http，同網路的其他人可能看到 token。只在信任的網路開。",
+		kind_tailscale: "Tailscale",
+		kind_lan: "區網",
+		kind_virtual: "虛擬網卡（手機通常連不到）",
 		terminal: "終端機",
 		terminal_hint: "在這個視窗裡直接操作這台電腦的 shell。",
 		terminal_open: "開啟終端機",
@@ -87,10 +95,18 @@ const I18N = {
 		web_terminal: "Browser terminal",
 		web_hint: "Each user's port serves that user's terminal. Open the address below in a browser to get the selected user's shell.",
 		web_enable: "Enable browser terminal",
-		web_open: "Open in browser",
-		web_copy: "Copy address",
+		web_link_hint: "Click the link to open it in your browser, or copy it.",
+		web_copy: "Copy link",
 		web_copied: "Copied",
-		web_secret: "The address contains a secret token. Only share it with people you trust.",
+		web_secret: "The link contains a secret token. Only share it with people you trust.",
+		remote_enable: "Allow phones and other devices",
+		remote_hint: "On the same Wi-Fi or Tailscale, scan this code with the phone camera.",
+		remote_address: "Address",
+		remote_none: "No reachable address found. Connect to Wi-Fi or Tailscale first.",
+		remote_warn: "Plain http on the local network: others on the same network may see the token. Only use it on a network you trust.",
+		kind_tailscale: "Tailscale",
+		kind_lan: "LAN",
+		kind_virtual: "Virtual adapter (phone usually cannot reach)",
 		terminal: "Terminal",
 		terminal_hint: "A shell on this computer, right in this window.",
 		terminal_open: "Open terminal",
@@ -273,7 +289,12 @@ function render(state) {
 	setSwitch("autostart", "autostart-state", state.autostart);
 	setSwitch("web-switch", "web-switch-state", state.web_terminal);
 	$("web-box").hidden = !state.web_url;
-	$("web-url").textContent = state.web_url ? state.web_url.replace(/token=.*/, "token=…") : "";
+	if (state.web_url) {
+		$("web-link").textContent = state.web_url;
+		$("web-link").href = state.web_url;
+	}
+	setSwitch("remote-switch", "remote-switch-state", state.allow_remote);
+	renderRemote(state);
 
 	$("config-path").textContent = state.config_path;
 
@@ -314,6 +335,64 @@ async function fillSystemUsers(state) {
 	$("add-port").disabled = empty;
 }
 
+// ---------- 連結與手機 QR ----------
+
+let remoteLinks = [];
+let remoteKey = "";
+
+/** 手機位址清單變了才重畫，避免每 3 秒閃一次。 */
+function renderRemote(state) {
+	$("remote-box").hidden = !state.allow_remote;
+	const key = JSON.stringify(state.remote_links.map((link) => link.url)) + lang;
+	if (key === remoteKey) {
+		return;
+	}
+	remoteKey = key;
+	remoteLinks = state.remote_links;
+	const select = $("remote-select");
+	select.replaceChildren();
+	remoteLinks.forEach((link, index) => {
+		const option = document.createElement("option");
+		option.value = String(index);
+		option.textContent = t("kind_" + link.kind) + "  " + link.adapter;
+		select.append(option);
+	});
+	$("remote-empty").hidden = remoteLinks.length > 0;
+	showRemote(0);
+}
+
+function showRemote(index) {
+	const link = remoteLinks[index];
+	$("remote-qr").hidden = !link;
+	$("remote-select").hidden = !link;
+	$("remote-url").textContent = link ? link.url : "";
+	$("remote-copy").hidden = !link;
+	if (link) {
+		$("remote-qr").src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(link.svg);
+	}
+}
+
+async function copyText(text) {
+	await navigator.clipboard.writeText(text).catch(() => {});
+	showMessage(t("web_copied"));
+}
+
+$("remote-select").addEventListener("change", (event) => showRemote(Number(event.target.value)));
+$("remote-copy").addEventListener("click", () => {
+	const link = remoteLinks[Number($("remote-select").value)];
+	if (link) {
+		copyText(link.url);
+	}
+});
+$("remote-switch").addEventListener("click", () =>
+	call("set_allow_remote", { enabled: !(view && view.allow_remote) }, $("remote-switch"))
+);
+// 連結不要在 App 視窗裡導向，改交給系統瀏覽器
+$("web-link").addEventListener("click", (event) => {
+	event.preventDefault();
+	invoke("open_web_terminal").catch(() => {});
+});
+
 // ---------- 其他按鈕 ----------
 
 $("toggle").addEventListener("click", () =>
@@ -337,11 +416,9 @@ $("autostart").addEventListener("click", () =>
 $("web-switch").addEventListener("click", () =>
 	call("set_web_terminal", { enabled: !(view && view.web_terminal) }, $("web-switch"))
 );
-$("web-open").addEventListener("click", () => call("open_web_terminal", {}, $("web-open")));
-$("web-copy").addEventListener("click", async () => {
+$("web-copy").addEventListener("click", () => {
 	if (view && view.web_url) {
-		await navigator.clipboard.writeText(view.web_url).catch(() => {});
-		showMessage(t("web_copied"));
+		copyText(view.web_url);
 	}
 });
 $("open-config").addEventListener("click", () => call("open_config_file", {}, $("open-config")));
@@ -361,7 +438,7 @@ function openTerminal() {
 	$("terminal-open").hidden = true;
 	terminal = new Terminal({
 		fontFamily: '"JetBrains Mono", ui-monospace, Consolas, monospace',
-		fontSize: 14,
+		fontSize: TermExtras.loadSize(14),
 		cursorBlink: true,
 		theme: { background: "#16161e", foreground: "#c0caf5", cursor: "#7aa2f7" },
 	});
@@ -417,10 +494,16 @@ function openTerminal() {
 		.catch((error) => {
 			terminal.write("\r\n" + messageFor(error) + "\r\n");
 		});
-	terminal.onData((data) => {
-		if (terminalId !== null) {
-			invoke("terminal_write", { id: terminalId, data: data }).catch(() => {});
-		}
+	TermExtras.attach({
+		term: terminal,
+		fit: fitAddon,
+		send: (data) => {
+			if (terminalId !== null) {
+				invoke("terminal_write", { id: terminalId, data: data }).catch(() => {});
+			}
+		},
+		keysEl: $("keys"),
+		element: $("terminal"),
 	});
 	terminal.onResize(() => {
 		if (terminalId !== null) {
@@ -463,13 +546,6 @@ function closeTerminal() {
 
 $("terminal-open").addEventListener("click", openTerminal);
 $("terminal-close").addEventListener("click", closeTerminal);
-$("keys").addEventListener("click", (event) => {
-	const button = event.target.closest("button[data-seq]");
-	if (button && terminalId !== null) {
-		invoke("terminal_write", { id: terminalId, data: button.dataset.seq }).catch(() => {});
-		terminal.focus();
-	}
-});
 window.addEventListener("resize", () => {
 	if (fitAddon && terminal) {
 		fitAddon.fit();

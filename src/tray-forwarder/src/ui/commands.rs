@@ -14,6 +14,7 @@ use tracing::{info, warn};
 
 use crate::config::{self, Config, ConfigError};
 use crate::i18n::Lang;
+use crate::pairing;
 use crate::state::{SharedState, UserEntry};
 use crate::terminal::{self, Session};
 use crate::web_terminal;
@@ -33,6 +34,8 @@ pub struct AppCtx {
 	pub terminals: Mutex<HashMap<u32, Session>>,
 	/// 每個使用者端口上的網頁終端機服務（端口 -> 工作）
 	pub web_servers: Mutex<HashMap<u16, tauri::async_runtime::JoinHandle<()>>>,
+	/// 轉發器的工作，換綁定位址時要重啟
+	pub forwarder: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
 	pub next_terminal: AtomicU32,
 }
 
@@ -62,6 +65,7 @@ impl AppCtx {
 			error: Mutex::new(None),
 			terminals: Mutex::new(HashMap::new()),
 			web_servers: Mutex::new(HashMap::new()),
+			forwarder: Mutex::new(None),
 			next_terminal: AtomicU32::new(1),
 		}
 	}
@@ -90,6 +94,33 @@ fn is_listening(port: Option<u16>) -> bool {
 	std::net::TcpStream::connect_timeout(&address, std::time::Duration::from_millis(200)).is_ok()
 }
 
+#[derive(Clone, Serialize)]
+pub struct RemoteLink {
+	pub kind: String,
+	pub adapter: String,
+	pub url: String,
+	pub svg: String,
+}
+
+/// 手機要連的網址（轉發端口加 token）與它的 QR Code。
+fn remote_links(config: &Config) -> Vec<RemoteLink> {
+	if !(config.allow_remote && config.web_terminal) || config.web_token.is_empty() {
+		return Vec::new();
+	}
+	let mut links: Vec<RemoteLink> = Vec::new();
+	for address in pairing::addresses(config.listen_port, &config.web_token) {
+		if let Ok(svg) = pairing::qr_svg(&address.url) {
+			links.push(RemoteLink {
+				kind: address.kind,
+				adapter: address.adapter,
+				url: address.url,
+				svg,
+			});
+		}
+	}
+	links
+}
+
 /// 畫面需要的全部資料。每次狀態改變就整份送出去。
 #[derive(Clone, Serialize)]
 pub struct AppView {
@@ -106,6 +137,9 @@ pub struct AppView {
 	pub web_terminal: bool,
 	/// 瀏覽器要開的網址（轉發端口加 token），關閉時是 None
 	pub web_url: Option<String>,
+	pub allow_remote: bool,
+	/// 手機可以連的位址（開啟 allow_remote 才有），含 QR Code
+	pub remote_links: Vec<RemoteLink>,
 	pub error: Option<String>,
 }
 
@@ -118,6 +152,7 @@ pub fn build_view(ctx: &AppCtx) -> AppView {
 		.map(|user| user.target_port);
 	let config: Config = lock(&ctx.config).clone();
 	let runtime_error: Option<String> = lock(&ctx.error).clone();
+	let links: Vec<RemoteLink> = remote_links(&config);
 	AppView {
 		enabled: snapshot.enabled,
 		current_user: snapshot.current_user,
@@ -128,6 +163,8 @@ pub fn build_view(ctx: &AppCtx) -> AppView {
 		config_path: ctx.config_path.display().to_string(),
 		first_run: ctx.first_run,
 		target_listening: is_listening(target_port),
+		allow_remote: config.allow_remote,
+		remote_links: links,
 		web_terminal: config.web_terminal,
 		web_url: if config.web_terminal && !config.web_token.is_empty() {
 			Some(format!(
@@ -155,20 +192,23 @@ pub fn set_error(app: &AppHandle, message: String) {
 
 // ---------- 啟動服務 ----------
 
-/// 啟動轉發器。設定檔壞掉時不啟動。
+/// 啟動（或重啟）轉發器。設定檔壞掉時不啟動。
 pub fn start_forwarder(app: &AppHandle) {
 	let ctx = app.state::<AppCtx>();
+	if let Some(old) = lock(&ctx.forwarder).take() {
+		old.abort();
+	}
 	if ctx.config_error.is_some() {
 		return;
 	}
 	let (port, lan): (u16, bool) = {
 		let config = lock(&ctx.config);
-		(config.listen_port, config.listen_lan)
+		(config.listen_port, config.allow_remote)
 	};
 	let lang: Lang = *lock(&ctx.lang);
 	let state: SharedState = Arc::clone(&ctx.state);
 	let app_handle: AppHandle = app.clone();
-	tauri::async_runtime::spawn(async move {
+	let handle = tauri::async_runtime::spawn(async move {
 		match forwarder::bind(port, lan).await {
 			Ok(listener) => {
 				info!("forwarder listening on port {port} (LAN: {lan})");
@@ -177,6 +217,7 @@ pub fn start_forwarder(app: &AppHandle) {
 			Err(error) => set_error(&app_handle, lang.err_forward_port(port, &error.to_string())),
 		}
 	});
+	*lock(&ctx.forwarder) = Some(handle);
 }
 
 /// 讓「每個使用者一個網頁終端機」的服務跟使用者清單與開關一致：
@@ -212,6 +253,7 @@ pub fn sync_web_terminals(app: &AppHandle) {
 			token: config.web_token.clone(),
 			allowed_ports: vec![port, config.listen_port],
 			shell: config.shell.clone(),
+			allow_remote: config.allow_remote,
 		};
 		let app_handle: AppHandle = app.clone();
 		let handle = tauri::async_runtime::spawn(async move {
@@ -337,6 +379,25 @@ pub fn set_web_terminal(
 	}
 	ctx.persist(|path| config::save_bool(path, "web_terminal", enabled))?;
 	lock(&ctx.config).web_terminal = enabled;
+	sync_web_terminals(&app);
+	Ok(build_view(&ctx))
+}
+
+/// 允許或停止手機等其他裝置連進來。會重啟轉發器與終端機服務。
+#[tauri::command]
+pub fn set_allow_remote(
+	app: AppHandle,
+	ctx: State<'_, AppCtx>,
+	enabled: bool,
+) -> Result<AppView, String> {
+	ctx.persist(|path| config::save_bool(path, "allow_remote", enabled))?;
+	lock(&ctx.config).allow_remote = enabled;
+	*lock(&ctx.error) = None;
+	// Host 檢查規則變了，終端機服務全部停掉重開
+	for (_, handle) in lock(&ctx.web_servers).drain() {
+		handle.abort();
+	}
+	start_forwarder(&app);
 	sync_web_terminals(&app);
 	Ok(build_view(&ctx))
 }

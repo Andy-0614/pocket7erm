@@ -1,0 +1,43 @@
+# 在 Windows、macOS、Linux 三個平台編譯並跑測試，確保都能執行。
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: src/tray-forwarder
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux 系統套件（Tauri 需要）
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev build-essential
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src/tray-forwarder
+
+      - name: 編譯
+        run: cargo build --all-targets
+
+      - name: clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: 測試
+        run: cargo test

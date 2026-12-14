@@ -64,16 +64,8 @@
 			<div id="terminal-wrap" hidden>
 				<p id="terminal-user" class="muted"></p>
 				<div id="terminal"></div>
-				<div class="keys" id="keys">
-					<button type="button" data-seq="&#27;">Esc</button>
-					<button type="button" data-seq="&#9;">Tab</button>
-					<button type="button" data-seq="&#3;">Ctrl+C</button>
-					<button type="button" data-seq="&#27;[A" aria-label="Up"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg></button>
-					<button type="button" data-seq="&#27;[B" aria-label="Down"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-					<button type="button" data-seq="&#27;[D" aria-label="Left"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
-					<button type="button" data-seq="&#27;[C" aria-label="Right"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
-					<button type="button" id="terminal-close" class="danger" data-i18n="terminal_close">Close</button>
-				</div>
+				<div class="keys" id="keys"></div>
+				<button type="button" id="terminal-close" class="danger" data-i18n="terminal_close">Close</button>
 			</div>
 		</section>
 
@@ -85,10 +77,27 @@
 				<span class="switch-state" id="web-switch-state"></span>
 			</button>
 			<div id="web-box" hidden>
-				<p id="web-url" class="muted url"></p>
-				<button id="web-open" class="action" type="button" data-i18n="web_open">Open in browser</button>
-				<button id="web-copy" class="action" type="button" data-i18n="web_copy">Copy address</button>
-				<p class="warn" data-i18n="web_secret">The address contains a secret token. Only share it with people you trust.</p>
+				<p class="hint" data-i18n="web_link_hint">Click the link to open it in your browser, or copy it.</p>
+				<a id="web-link" class="link" href="#"></a>
+				<button id="web-copy" class="action" type="button" data-i18n="web_copy">Copy link</button>
+				<p class="warn" data-i18n="web_secret">The link contains a secret token. Only share it with people you trust.</p>
+
+				<button id="remote-switch" class="switch" type="button" role="switch" aria-checked="false">
+					<span data-i18n="remote_enable">Allow phones and other devices</span>
+					<span class="switch-state" id="remote-switch-state"></span>
+				</button>
+				<div id="remote-box" hidden>
+					<p class="hint" data-i18n="remote_hint">On the same Wi-Fi or Tailscale, scan this code with the phone camera.</p>
+					<label class="pick">
+						<span data-i18n="remote_address">Address</span>
+						<select id="remote-select"></select>
+					</label>
+					<img id="remote-qr" class="qr" alt="QR code" width="240" height="240">
+					<code id="remote-url" class="muted url"></code>
+					<button id="remote-copy" class="action" type="button" data-i18n="web_copy">Copy link</button>
+					<p id="remote-empty" class="hint" hidden data-i18n="remote_none">No reachable address found. Connect to Wi-Fi or Tailscale first.</p>
+					<p class="warn" data-i18n="remote_warn">Plain http on the local network: the token can be seen by others on the same network. Only use it on a network you trust.</p>
+				</div>
 			</div>
 		</section>
 
@@ -107,6 +116,7 @@
 
 	<script src="/vendor/xterm.js"></script>
 	<script src="/vendor/addon-fit.js"></script>
+	<script src="/term_extras.js"></script>
 	<script src="/app.js"></script>
 </body>
 </html>

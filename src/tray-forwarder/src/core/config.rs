@@ -19,8 +19,9 @@ pub struct Config {
 	pub language: String,
 	/// 轉發器監聽的端口（只綁 127.0.0.1）
 	pub listen_port: u16,
-	/// 轉發器是否開放給區網（綁 0.0.0.0）。轉發端口沒有任何驗證，只在信任的網路開
-	pub listen_lan: bool,
+	/// 是否允許手機與其他裝置連進來（轉發器綁 0.0.0.0，區網與 Tailscale 都連得到）。
+	/// 終端機仍要帶 token，但區網是 http，token 在網路上是明文，只在信任的網路開
+	pub allow_remote: bool,
 	/// 是否開啟網頁終端機：每個使用者的端口都是那個使用者的終端機（只綁 127.0.0.1，要帶 token）
 	pub web_terminal: bool,
 	/// 網頁終端機的 token，第一次開啟時自動產生
@@ -40,7 +41,7 @@ impl Default for Config {
 		Config {
 			language: "auto".to_string(),
 			listen_port: 8080,
-			listen_lan: false,
+			allow_remote: false,
 			web_terminal: true,
 			web_token: String::new(),
 			shell: String::new(),
@@ -309,7 +310,7 @@ mod tests {
 	fn partial_file_uses_defaults_for_missing_fields() {
 		let config: Config = toml::from_str("listen_port = 9000").unwrap();
 		assert_eq!(config.listen_port, 9000);
-		assert!(!config.listen_lan);
+		assert!(!config.allow_remote);
 	}
 
 	#[test]
