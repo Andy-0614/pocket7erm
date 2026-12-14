@@ -146,8 +146,12 @@ impl Session {
 
 impl Drop for Session {
 	fn drop(&mut self) {
-		if let Inner::Pty { child, .. } = &mut self.inner {
-			let _ = child.kill();
+		match &mut self.inner {
+			Inner::Pty { child, .. } => {
+				let _ = child.kill();
+			}
+			#[cfg(windows)]
+			Inner::Login(_) => {}
 		}
 	}
 }
