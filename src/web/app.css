@@ -184,3 +184,8 @@ select, input {
 /* Plain text can be selected and copied. Buttons stay as they are. */
 /* 一般文字可以選取複製。按鈕維持原樣。 */
 .notice, .message, .banner, .muted, .side-panel, .hint, h1, h2 { user-select: text; -webkit-user-select: text; cursor: text; }
+
+/* Each user's shell fills the stack; only one is shown. */
+/* 每個使用者的 shell 都填滿容器，一次只顯示一個。 */
+.term { width: 100%; height: 100%; }
+.term[hidden] { display: none; }

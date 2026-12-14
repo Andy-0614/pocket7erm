@@ -206,19 +206,14 @@ function renderUsers(state) {
 	}
 }
 
-/** Clicking a tab selects that user and opens its terminal. If the shell has ended, a click reopens it. */
-/** 點分頁：選中該使用者並開啟他的終端機。shell 已結束時，再點一次就重開。 */
+/** Clicking a tab selects that user and shows his shell. It is started the first time, then kept. */
+/** 點分頁：選中該使用者並顯示他的 shell。第一次才啟動，之後一直留著。 */
 async function onPick(name, button) {
 	const result = await call("select_user", { name: name }, button);
 	if (!result) {
 		return;
 	}
-	if (terminal && terminalEnded) {
-		closeTerminal();
-	}
-	if (!terminal) {
-		openTerminal();
-	}
+	openFor(name);
 }
 
 /** First press only arms it (text turns into "Sure?"); press again within 3 seconds to delete. */
@@ -258,10 +253,15 @@ function render(state) {
 
 	renderUsers(state);
 	fillSystemUsers(state);
-	// 終端機跟著選中的使用者走：換人就關掉重開
-	if (terminal && terminalUser !== state.current_user) {
-		closeTerminal();
-		openTerminal();
+	// 終端機跟著選中的使用者走：換人只是換顯示哪一個 shell
+	const names = new Set(state.users.map((user) => user.name));
+	for (const session of [...sessions.values()]) {
+		if (!names.has(session.name)) {
+			closeSession(session);
+		}
+	}
+	if (active && active.name !== state.current_user) {
+		openFor(state.current_user);
 	}
 
 	setSwitch("autostart", "autostart-state", state.autostart);
@@ -324,11 +324,12 @@ $("lang-select").addEventListener("change", (event) => call("set_language", { co
 
 // ---------- 終端機 ----------
 
-let terminal = null;
-let fitAddon = null;
-let terminalId = null;
-let terminalUser = null;
-let terminalEnded = false;
+/**
+ * One shell per user, kept alive in the background: switching tabs only hides it, so history and output stay.
+ * 每個使用者一個 shell，常駐在背景：換分頁只是藏起來，歷史與輸出都留著。
+ */
+const sessions = new Map();
+let active = null;
 let autoOpened = false;
 
 /**
@@ -356,81 +357,125 @@ function shortDir(raw, user) {
 
 /** The bottom bar: who the shell runs as, and the folder it reports (start folder until it reports). */
 /** 底部列：shell 的身分，以及它回報的資料夾（還沒回報前顯示起始資料夾）。 */
-function setTermBar(dir) {
+function setTermBar(session) {
+	if (session !== active) {
+		return;
+	}
 	const bar = $("terminal-user");
 	bar.replaceChildren();
 	const name = document.createElement("span");
-	name.textContent = terminalUser || "";
+	name.textContent = session.name;
 	const where = document.createElement("span");
 	where.className = "dir";
-	where.textContent = dir;
+	where.textContent = session.dir;
 	bar.append(name, where);
 }
 
 /** Shells report their folder with OSC 9;9 (PowerShell) or OSC 7 (bash). */
 /** shell 用 OSC 9;9（PowerShell）或 OSC 7（bash）回報資料夾。 */
-function watchFolder() {
-	terminal.parser.registerOscHandler(9, (data) => {
+function watchFolder(session) {
+	session.term.parser.registerOscHandler(9, (data) => {
 		const match = /^9;"?(.*?)"?$/.exec(data);
 		if (match) {
-			setTermBar(shortDir(match[1], terminalUser || ""));
+			session.dir = shortDir(match[1], session.name);
+			setTermBar(session);
 		}
 		return true;
 	});
-	terminal.parser.registerOscHandler(7, (data) => {
+	session.term.parser.registerOscHandler(7, (data) => {
 		const match = /^file:\/\/[^/]*(\/.*)$/.exec(data);
 		if (match) {
 			let path = decodeURIComponent(match[1]);
 			if (/^\/[A-Za-z]:/.test(path)) {
 				path = path.slice(1);
 			}
-			setTermBar(shortDir(path, terminalUser || ""));
+			session.dir = shortDir(path, session.name);
+			setTermBar(session);
 		}
 		return true;
 	});
 }
 
-function openTerminal() {
-	terminalEnded = false;
-	terminalUser = view ? view.current_user : null;
-	setTermBar("~");
+/** Show one session and hide the others. */
+/** 顯示一個 session，藏起其他的。 */
+function showSession(session) {
+	for (const other of sessions.values()) {
+		other.el.hidden = other !== session;
+	}
+	active = session;
 	$("terminal-wrap").hidden = false;
 	$("terminal-empty").hidden = true;
-	terminal = new Terminal({
+	session.fit.fit();
+	setTermBar(session);
+	session.term.focus();
+}
+
+function showEmpty() {
+	active = null;
+	$("terminal-wrap").hidden = true;
+	$("terminal-empty").hidden = false;
+}
+
+/** Make sure this user has a live shell and show it. A shell that has ended is replaced. */
+/** 確保這個使用者有活著的 shell 並顯示它。已結束的會換新。 */
+function openFor(name) {
+	let session = sessions.get(name);
+	if (session && session.ended) {
+		closeSession(session);
+		session = undefined;
+	}
+	if (!session) {
+		session = createSession(name);
+	}
+	showSession(session);
+}
+
+function createSession(name) {
+	for (const other of sessions.values()) {
+		other.el.hidden = true;
+	}
+	const el = document.createElement("div");
+	el.className = "term";
+	$("terminal").append(el);
+	$("terminal-wrap").hidden = false;
+	$("terminal-empty").hidden = true;
+	const term = new Terminal({
 		fontFamily: '"JetBrains Mono", ui-monospace, Consolas, monospace',
 		fontSize: TermExtras.loadSize(14),
 		cursorBlink: true,
 		theme: { background: "#16161e", foreground: "#c0caf5", cursor: "#7aa2f7" },
 	});
-	fitAddon = new FitAddon.FitAddon();
-	terminal.loadAddon(fitAddon);
-	terminal.open($("terminal"));
-	fitAddon.fit();
-	watchFolder();
+	const fit = new FitAddon.FitAddon();
+	term.loadAddon(fit);
+	term.open(el);
+	fit.fit();
+	const session = { name: name, el: el, term: term, fit: fit, id: null, ended: false, dir: "~" };
+	sessions.set(name, session);
+	watchFolder(session);
 
 	// 複製貼上：有選取文字時 Ctrl+C 是複製（沒選取才是中斷），Ctrl+V 與 Ctrl+Shift+C/V 照常
-	terminal.attachCustomKeyEventHandler((event) => {
+	term.attachCustomKeyEventHandler((event) => {
 		if (event.type !== "keydown" || !(event.ctrlKey || event.metaKey)) {
 			return true;
 		}
 		const key = event.key.toLowerCase();
-		if (key === "c" && (terminal.hasSelection() || event.shiftKey)) {
-			copySelection();
+		if (key === "c" && (term.hasSelection() || event.shiftKey)) {
+			copySelection(session);
 			return false;
 		}
 		if (key === "v") {
-			pasteClipboard();
+			pasteClipboard(session);
 			return false;
 		}
 		return true;
 	});
 	// 右鍵：有選取就複製，沒選取就貼上
-	$("terminal").addEventListener("contextmenu", (event) => {
+	el.addEventListener("contextmenu", (event) => {
 		event.preventDefault();
-		if (terminal.hasSelection()) {
-			copySelection();
+		if (term.hasSelection()) {
+			copySelection(session);
 		} else {
-			pasteClipboard();
+			pasteClipboard(session);
 		}
 	});
 
@@ -438,72 +483,75 @@ function openTerminal() {
 	channel.onmessage = (data) => {
 		const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : Uint8Array.from(data);
 		if (bytes.length === 0) {
-			terminalEnded = true;
-			terminal.write("\r\n" + t("terminal_ended") + "\r\n");
+			session.ended = true;
+			term.write("\r\n" + t("terminal_ended") + "\r\n");
 			return;
 		}
-		terminal.write(bytes);
+		term.write(bytes);
 	};
-	invoke("terminal_open", { cols: terminal.cols, rows: terminal.rows, onData: channel })
+	// The shell runs as the selected user, which is this session's user.
+	// shell 以選中的使用者身分執行，也就是這個 session 的使用者。
+	invoke("terminal_open", { cols: term.cols, rows: term.rows, onData: channel })
 		.then((id) => {
-			terminalId = id;
-			terminal.focus();
+			session.id = id;
 			// 開窗第一步先問「我是誰、在哪」。pwsh 的 pwd 與 bash 的 pwd 都能用
 			invoke("terminal_write", { id: id, data: "whoami\r" })
 				.then(() => invoke("terminal_write", { id: id, data: "pwd\r" }))
 				.catch(() => {});
 		})
 		.catch((error) => {
-			terminal.write("\r\n" + messageFor(error) + "\r\n");
+			term.write("\r\n" + messageFor(error) + "\r\n");
 		});
 	TermExtras.attach({
-		term: terminal,
-		fit: fitAddon,
+		term: term,
+		fit: fit,
 		send: (data) => {
-			if (terminalId !== null) {
-				invoke("terminal_write", { id: terminalId, data: data }).catch(() => {});
+			if (session.id !== null) {
+				invoke("terminal_write", { id: session.id, data: data }).catch(() => {});
 			}
 		},
-		keysEl: $("keys"),
-		element: $("terminal"),
+		keysEl: document.createElement("div"),
+		element: el,
 	});
-	terminal.onResize(() => {
-		if (terminalId !== null) {
-			invoke("terminal_resize", { id: terminalId, cols: terminal.cols, rows: terminal.rows }).catch(() => {});
+	term.onResize(() => {
+		if (session.id !== null) {
+			invoke("terminal_resize", { id: session.id, cols: term.cols, rows: term.rows }).catch(() => {});
 		}
 	});
+	return session;
 }
 
-function copySelection() {
-	const text = terminal.getSelection();
+function copySelection(session) {
+	const text = session.term.getSelection();
 	if (text) {
 		navigator.clipboard.writeText(text).catch(() => {});
-		terminal.clearSelection();
+		session.term.clearSelection();
 	}
 }
 
-function pasteClipboard() {
+function pasteClipboard(session) {
 	navigator.clipboard
 		.readText()
 		.then((text) => {
-			if (text && terminal) {
-				terminal.paste(text);
+			if (text) {
+				session.term.paste(text);
 			}
 		})
 		.catch(() => {});
 }
 
-function closeTerminal() {
-	if (terminalId !== null) {
-		invoke("terminal_close", { id: terminalId }).catch(() => {});
-		terminalId = null;
+/** Close one user's shell for good (user removed, or the shell ended). */
+/** 把一個使用者的 shell 關掉（使用者被移除，或 shell 已結束）。 */
+function closeSession(session) {
+	if (session.id !== null) {
+		invoke("terminal_close", { id: session.id }).catch(() => {});
 	}
-	if (terminal) {
-		terminal.dispose();
-		terminal = null;
+	session.term.dispose();
+	session.el.remove();
+	sessions.delete(session.name);
+	if (active === session) {
+		showEmpty();
 	}
-	$("terminal-wrap").hidden = true;
-	$("terminal-empty").hidden = false;
 }
 
 function setSidebar(open) {
@@ -558,8 +606,8 @@ document.addEventListener("keydown", (event) => {
 });
 
 window.addEventListener("resize", () => {
-	if (fitAddon && terminal) {
-		fitAddon.fit();
+	if (active) {
+		active.fit.fit();
 	}
 });
 
@@ -568,11 +616,11 @@ window.addEventListener("resize", () => {
 /** Open the current user's terminal once, but only while the window is visible (not hidden in the tray). */
 /** 只開一次目前使用者的終端機，而且只在視窗看得到時開（藏在系統匣時不開）。 */
 function autoOpenTerminal() {
-	if (autoOpened || terminal || !view || document.visibilityState !== "visible") {
+	if (autoOpened || active || !view || document.visibilityState !== "visible") {
 		return;
 	}
 	autoOpened = true;
-	openTerminal();
+	openFor(view.current_user);
 }
 document.addEventListener("visibilitychange", autoOpenTerminal);
 
