@@ -49,6 +49,8 @@ const I18N = {
 		terminal_ended: "終端機已結束",
 		cancel: "取消",
 		settings: "設定",
+		add_name: "使用者",
+		config_title: "設定檔",
 		autostart: "開機自動啟動",
 		open_config: "開啟設定檔",
 		err_unknown_user: "找不到這個使用者",
@@ -106,6 +108,8 @@ const I18N = {
 		terminal_ended: "Terminal ended",
 		cancel: "Cancel",
 		settings: "Settings",
+		add_name: "User",
+		config_title: "Config file",
 		autostart: "Start at login",
 		open_config: "Open config file",
 		err_unknown_user: "Unknown user",
@@ -151,6 +155,11 @@ function applyStaticText() {
 			continue;
 		}
 		element.textContent = t(element.dataset.i18n);
+	}
+	for (const element of document.querySelectorAll("[data-i18n-label]")) {
+		const label = t(element.dataset.i18nLabel);
+		element.setAttribute("aria-label", label);
+		element.title = label;
 	}
 	for (const element of document.querySelectorAll("[data-i18n-placeholder]")) {
 		element.placeholder = t(element.dataset.i18nPlaceholder);
@@ -206,13 +215,16 @@ function renderUsers(state) {
 	const box = $("users");
 	box.replaceChildren();
 	for (const user of state.users) {
-		const row = document.createElement("div");
-		row.className = "user-row";
+		const active = user.name === state.current_user;
+		const item = document.createElement("div");
+		item.className = "tab-item";
+		item.dataset.active = String(active);
 
 		const pick = document.createElement("button");
 		pick.type = "button";
-		pick.className = "user";
-		pick.setAttribute("aria-pressed", String(user.name === state.current_user));
+		pick.className = "tab";
+		pick.setAttribute("role", "tab");
+		pick.setAttribute("aria-selected", String(active));
 		const name = document.createElement("span");
 		name.textContent = user.name;
 		const port = document.createElement("span");
@@ -223,17 +235,19 @@ function renderUsers(state) {
 
 		const remove = document.createElement("button");
 		remove.type = "button";
-		remove.className = "remove";
+		remove.className = "tab-remove";
 		remove.setAttribute("aria-label", t("remove") + " " + user.name);
+		remove.title = t("remove") + " " + user.name;
 		remove.innerHTML =
-			'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>';
+			'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
 		remove.addEventListener("click", () => onRemove(remove, user.name));
 
-		row.append(pick, remove);
-		box.append(row);
+		item.append(pick, remove);
+		box.append(item);
 	}
 }
 
+/** First press only arms it (text turns into "Sure?"); press again within 3 seconds to delete. */
 /** 第一次按刪除只是「武裝」，文字變成確定？，3 秒內再按一次才真的刪。 */
 function onRemove(button, name) {
 	if (button.dataset.armed === "true") {
@@ -290,12 +304,6 @@ function render(state) {
 	}
 
 	$("config-path").textContent = state.config_path;
-
-	// 第一次使用或還沒看過說明時展開
-	if (state.first_run || !localStorage.getItem("guide_seen")) {
-		$("guide").open = true;
-		localStorage.setItem("guide_seen", "1");
-	}
 }
 
 /** 新增使用者的下拉選單：只列這台電腦真實存在、而且還沒加進清單的帳號。 */
@@ -354,7 +362,7 @@ $("add-form").addEventListener("submit", async (event) => {
 	const result = await call("add_user", { name: name, targetPort: targetPort }, event.submitter);
 	if (result) {
 		$("add-port").value = "";
-		$("add-name").focus();
+		setAddPop(false);
 	}
 });
 
@@ -399,7 +407,7 @@ function openTerminal() {
 	terminalUser = view ? view.current_user : null;
 	$("terminal-user").textContent = t("terminal_user", { name: terminalUser || "" });
 	$("terminal-wrap").hidden = false;
-	$("terminal-open").hidden = true;
+	$("terminal-empty").hidden = true;
 	terminal = new Terminal({
 		fontFamily: '"JetBrains Mono", ui-monospace, Consolas, monospace',
 		fontSize: TermExtras.loadSize(14),
@@ -505,8 +513,40 @@ function closeTerminal() {
 		terminal = null;
 	}
 	$("terminal-wrap").hidden = true;
-	$("terminal-open").hidden = false;
+	$("terminal-empty").hidden = false;
 }
+
+function setDrawer(open) {
+	$("drawer").hidden = !open;
+	$("settings-open").setAttribute("aria-expanded", String(open));
+	if (open) {
+		$("settings-close").focus();
+	} else {
+		$("settings-open").focus();
+	}
+}
+
+function setAddPop(open) {
+	$("add-form").hidden = !open;
+	$("add-open").setAttribute("aria-expanded", String(open));
+	if (open) {
+		$("add-name").focus();
+	}
+}
+
+$("settings-open").addEventListener("click", () => setDrawer($("drawer").hidden));
+$("settings-close").addEventListener("click", () => setDrawer(false));
+$("add-open").addEventListener("click", () => setAddPop($("add-form").hidden));
+document.addEventListener("keydown", (event) => {
+	if (event.key !== "Escape") {
+		return;
+	}
+	if (!$("drawer").hidden) {
+		setDrawer(false);
+	} else if (!$("add-form").hidden) {
+		setAddPop(false);
+	}
+});
 
 $("terminal-open").addEventListener("click", openTerminal);
 $("terminal-close").addEventListener("click", closeTerminal);

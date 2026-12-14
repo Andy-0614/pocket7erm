@@ -12,10 +12,10 @@
 			{
 				"label": "main",
 				"title": "pocket7erm",
-				"width": 460,
-				"height": 820,
-				"minWidth": 360,
-				"minHeight": 560,
+				"width": 900,
+				"height": 620,
+				"minWidth": 640,
+				"minHeight": 440,
 				"resizable": true
 			}
 		],
