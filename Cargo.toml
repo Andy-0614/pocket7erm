@@ -3,7 +3,7 @@
 [package]
 # 套件名稱，也是編譯出來的執行檔名稱（tray-forwarder.exe）
 name = "tray-forwarder"
-version = "0.1.3"
+version = "0.1.4"
 # 2024 是目前的 edition，新專案直接用
 edition = "2024"
 # 最低需要的 rustc 版本，太舊的編譯器會直接報錯而不是亂編
