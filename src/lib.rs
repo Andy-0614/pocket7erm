@@ -6,7 +6,8 @@ mod ui;
 
 // 讓各模組可以用 crate::state、crate::config 這類短路徑
 use crate::core::{
-	autostart, config, forwarder, history, hub, i18n, platform, remote_auth, state, tailscale, terminal, unix_history,
+	autostart, config, forwarder, history, hub, i18n, platform, remote_auth, state, tailscale,
+	terminal, unix_history,
 };
 use crate::ui::{commands, tray};
 
@@ -119,7 +120,10 @@ pub fn run() {
 			// 開機自動啟動時帶 --hidden，只放系統匣，不彈出視窗
 			// Without a tray a hidden window could never be reopened, so show it. 沒有系統匣時藏起來就叫不回來，所以照常顯示
 			let hidden: bool = std::env::args().any(|argument| argument == "--hidden");
-			if hidden && TRAY_ACTIVE.load(Ordering::Relaxed) && let Some(window) = app.get_webview_window("main") {
+			if hidden
+				&& TRAY_ACTIVE.load(Ordering::Relaxed)
+				&& let Some(window) = app.get_webview_window("main")
+			{
 				let _ = window.hide();
 			}
 			Ok(())

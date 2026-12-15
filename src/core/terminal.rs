@@ -298,7 +298,12 @@ fn cwd_report_env(shell: &str) -> Option<(&'static str, &'static str)> {
 /// accounts are not supported because Windows has no way to attach another account's shell to a real terminal.
 /// 依「選中的使用者」決定終端機怎麼開：目前帳號直接開；macOS 與 Linux 的其他帳號在真終端機裡用 `su -`（vim、nano 都能用）；
 /// Windows 的其他帳號不支援，因為 Windows 沒辦法把別的帳號的 shell 接上真終端機。回傳 `windows_other_user`。
-pub fn launch_for(shell: &str, target: &str, current: &str, windows: bool) -> Result<Launch, String> {
+pub fn launch_for(
+	shell: &str,
+	target: &str,
+	current: &str,
+	windows: bool,
+) -> Result<Launch, String> {
 	if target.eq_ignore_ascii_case(current) || target.is_empty() {
 		return Ok(Launch::plain(shell));
 	}
@@ -384,13 +389,22 @@ mod tests {
 
 	#[test]
 	fn other_user_on_windows_is_refused() {
-		assert_eq!(launch_for("pwsh", "bob", "andy", true), Err("windows_other_user".to_string()));
+		assert_eq!(
+			launch_for("pwsh", "bob", "andy", true),
+			Err("windows_other_user".to_string())
+		);
 	}
 
 	#[test]
 	fn pastel_script_sets_every_token_and_never_throws() {
 		let script = pastel_colors_script();
-		for token in ["Command", "Parameter", "String", "InlinePrediction", "Error"] {
+		for token in [
+			"Command",
+			"Parameter",
+			"String",
+			"InlinePrediction",
+			"Error",
+		] {
 			assert!(script.contains(&format!("{token}=")), "{token}");
 		}
 		assert!(script.contains("ListPredictionTooltip="));
@@ -420,7 +434,9 @@ mod tests {
 		let launch = Launch::plain(&pick_shell("")).with_history(Some(&files));
 		let (mut session, mut output) = Session::spawn(&launch, 80, 24).unwrap();
 		session.write_input(b"Write-Output (7*191)\r\n").unwrap();
-		session.write_input(b"Write-Output 'my password is 1'\r\n").unwrap();
+		session
+			.write_input(b"Write-Output 'my password is 1'\r\n")
+			.unwrap();
 		session.write_input(b"Write-Output (8*167)\r\n").unwrap();
 		let mut collected: Vec<u8> = Vec::new();
 		let _ = timeout(Duration::from_secs(25), async {
@@ -456,7 +472,9 @@ mod tests {
 		let launch = Launch::plain(&pick_shell("")).with_history(None);
 		let (mut session, mut output) = Session::spawn(&launch, 100, 24).unwrap();
 		// Through `more`, the same path `Get-Help` uses. 走 more.com，與 `Get-Help` 同一條路。
-		session.write_input("('繁體' + '中文測試') | more\r\n".as_bytes()).unwrap();
+		session
+			.write_input("('繁體' + '中文測試') | more\r\n".as_bytes())
+			.unwrap();
 		let mut collected: Vec<u8> = Vec::new();
 		let found = timeout(Duration::from_secs(25), async {
 			while let Some(chunk) = output.recv().await {
@@ -472,7 +490,12 @@ mod tests {
 			false
 		})
 		.await;
-		assert_eq!(found, Ok(true), "output was: {}", String::from_utf8_lossy(&collected));
+		assert_eq!(
+			found,
+			Ok(true),
+			"output was: {}",
+			String::from_utf8_lossy(&collected)
+		);
 	}
 
 	/// A full-screen program (vim) must get the alternate screen, which only a real terminal gives.
@@ -500,7 +523,12 @@ mod tests {
 		})
 		.await;
 		let _ = session.write_input(b"\x1b:q!\r");
-		assert_eq!(found, Ok(true), "output was: {}", String::from_utf8_lossy(&collected));
+		assert_eq!(
+			found,
+			Ok(true),
+			"output was: {}",
+			String::from_utf8_lossy(&collected)
+		);
 	}
 
 	#[tokio::test]

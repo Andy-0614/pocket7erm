@@ -174,8 +174,12 @@ mod tests {
 
 	#[test]
 	fn home_comes_from_passwd_field_six() {
-		let passwd = "root:x:0:0:root:/root:/bin/bash\nandy:x:1000:1000:Andy:/home/andy:/bin/bash\n";
-		assert_eq!(home_from_passwd(passwd, "andy"), Some("/home/andy".to_string()));
+		let passwd =
+			"root:x:0:0:root:/root:/bin/bash\nandy:x:1000:1000:Andy:/home/andy:/bin/bash\n";
+		assert_eq!(
+			home_from_passwd(passwd, "andy"),
+			Some("/home/andy".to_string())
+		);
 		assert_eq!(home_from_passwd(passwd, "nobody"), None);
 	}
 

@@ -111,7 +111,11 @@ fn safe_name(user: &str) -> String {
 			name.push('_');
 		}
 	}
-	if name.is_empty() { "user".to_string() } else { name }
+	if name.is_empty() {
+		"user".to_string()
+	} else {
+		name
+	}
 }
 
 /// Paths for one user. 一個使用者的檔案路徑
@@ -162,7 +166,13 @@ mod tests {
 			entry(now, "now"),
 		];
 		let kept = prune(entries.clone(), now, 3);
-		assert_eq!(kept, vec![entry(now - 2 * SECONDS_PER_DAY, "recent"), entry(now, "now")]);
+		assert_eq!(
+			kept,
+			vec![
+				entry(now - 2 * SECONDS_PER_DAY, "recent"),
+				entry(now, "now")
+			]
+		);
 		assert_eq!(prune(entries.clone(), now, 7).len(), 3);
 		assert!(prune(entries, now, 0).is_empty());
 	}
@@ -173,19 +183,28 @@ mod tests {
 		assert!(is_sensitive("ConvertTo-SecureString 'a' -AsPlainText"));
 		assert!(is_sensitive("echo MySecret"));
 		assert!(!is_sensitive("git status"));
-		let kept = prune(vec![entry(5, "git status"), entry(5, "set PASSWORD=1")], 5, 3);
+		let kept = prune(
+			vec![entry(5, "git status"), entry(5, "set PASSWORD=1")],
+			5,
+			3,
+		);
 		assert_eq!(kept, vec![entry(5, "git status")]);
 	}
 
 	#[test]
 	fn log_survives_bom_and_bad_lines() {
-		let text = "\u{feff}{\"ts\":1,\"line\":\"ls\"}\nnot json\n\n{\"ts\":2,\"line\":\"cd ..\"}\n";
+		let text =
+			"\u{feff}{\"ts\":1,\"line\":\"ls\"}\nnot json\n\n{\"ts\":2,\"line\":\"cd ..\"}\n";
 		assert_eq!(parse_log(text), vec![entry(1, "ls"), entry(2, "cd ..")]);
 	}
 
 	#[test]
 	fn recall_list_skips_multi_line_commands() {
-		let entries = vec![entry(1, "ls"), entry(2, "if ($x) {\n  1\n}"), entry(3, "pwd")];
+		let entries = vec![
+			entry(1, "ls"),
+			entry(2, "if ($x) {\n  1\n}"),
+			entry(3, "pwd"),
+		];
 		assert_eq!(recall_text(&entries), "ls\npwd\n");
 	}
 
@@ -201,7 +220,10 @@ mod tests {
 		fs::write(&files.log, log).expect("write");
 		let ready = prepare(&dir, "An dy/x", 3, now).expect("prepared");
 		assert_eq!(fs::read_to_string(&ready.recall).expect("read"), "fresh\n");
-		assert_eq!(parse_log(&fs::read_to_string(&ready.log).expect("read")).len(), 1);
+		assert_eq!(
+			parse_log(&fs::read_to_string(&ready.log).expect("read")).len(),
+			1
+		);
 		assert!(prepare(&dir, "An dy/x", 0, now).is_none());
 		assert!(!files.log.exists() && !files.recall.exists());
 		let _ = fs::remove_dir_all(&dir);

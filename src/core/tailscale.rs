@@ -31,11 +31,15 @@ pub fn find_cli() -> Option<PathBuf> {
 	let mut candidates: Vec<PathBuf> = Vec::new();
 	if cfg!(windows) {
 		candidates.push(PathBuf::from(r"C:\Program Files\Tailscale\tailscale.exe"));
-		candidates.push(PathBuf::from(r"C:\Program Files (x86)\Tailscale\tailscale.exe"));
+		candidates.push(PathBuf::from(
+			r"C:\Program Files (x86)\Tailscale\tailscale.exe",
+		));
 	} else {
 		candidates.push(PathBuf::from("/usr/bin/tailscale"));
 		candidates.push(PathBuf::from("/usr/local/bin/tailscale"));
-		candidates.push(PathBuf::from("/Applications/Tailscale.app/Contents/MacOS/Tailscale"));
+		candidates.push(PathBuf::from(
+			"/Applications/Tailscale.app/Contents/MacOS/Tailscale",
+		));
 	}
 	candidates.into_iter().find(|path| path.is_file())
 }
@@ -299,7 +303,11 @@ pub fn identity(cli: &PathBuf) -> Result<Identity, String> {
 pub fn serve_on(cli: &PathBuf, port: u16) -> Result<(), String> {
 	let https = format!("--https={HTTPS_PORT}");
 	let target = format!("http://127.0.0.1:{port}");
-	match run_for(cli, &["serve", "--bg", &https, &target], Duration::from_secs(8)) {
+	match run_for(
+		cli,
+		&["serve", "--bg", &https, &target],
+		Duration::from_secs(8),
+	) {
 		Ok(_) => Ok(()),
 		Err(text) => {
 			// The tailnet has not enabled Serve/HTTPS yet: Tailscale prints a page to enable it, then waits.

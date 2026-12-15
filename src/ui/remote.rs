@@ -8,13 +8,13 @@
 
 use std::sync::Arc;
 
+use axum::Router;
 use axum::body::Bytes;
-use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::State;
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
-use axum::Router;
 use tokio::sync::broadcast::error::RecvError;
 use tracing::{info, warn};
 
@@ -48,7 +48,10 @@ pub fn router(ctx: Arc<RemoteCtx>) -> Router {
 		.route("/", get(page))
 		.route("/remote.js", get(|| asset(REMOTE_JS, "text/javascript")))
 		.route("/xterm.js", get(|| asset(XTERM_JS, "text/javascript")))
-		.route("/term_extras.js", get(|| asset(EXTRAS_JS, "text/javascript")))
+		.route(
+			"/term_extras.js",
+			get(|| asset(EXTRAS_JS, "text/javascript")),
+		)
 		.route("/xterm.css", get(|| asset(XTERM_CSS, "text/css")))
 		.route("/favicon.svg", get(|| asset(FAVICON, "image/svg+xml")))
 		.route("/fonts/AnnotationMono-VF.ttf", get(|| font(MONO_FONT)))
@@ -174,7 +177,12 @@ async fn bridge(ctx: Arc<RemoteCtx>, mut socket: WebSocket) {
 		return;
 	}
 	let mut size_tick = tokio::time::interval(std::time::Duration::from_millis(400));
-	if !history.is_empty() && socket.send(Message::Binary(Bytes::from(history))).await.is_err() {
+	if !history.is_empty()
+		&& socket
+			.send(Message::Binary(Bytes::from(history)))
+			.await
+			.is_err()
+	{
 		return;
 	}
 	loop {
@@ -241,7 +249,9 @@ mod tests {
 	/// Send one raw HTTP request and return the whole answer as text.
 	/// 送一個原始 HTTP 請求，回傳整個回應文字。
 	async fn fetch(port: u16, path: &str, host: &str, login: Option<&str>) -> String {
-		let mut stream = TcpStream::connect(("127.0.0.1", port)).await.expect("connect");
+		let mut stream = TcpStream::connect(("127.0.0.1", port))
+			.await
+			.expect("connect");
 		let mut request = format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n");
 		if let Some(login) = login {
 			request.push_str(&format!("Tailscale-User-Login: {login}\r\n"));
@@ -284,8 +294,18 @@ mod tests {
 		assert!(stranger.starts_with("HTTP/1.1 403"), "{stranger}");
 		let rebound = fetch(port, "/", "evil.com", Some("owner@example.com")).await;
 		assert!(rebound.starts_with("HTTP/1.1 403"), "{rebound}");
-		let font = fetch(port, "/fonts/AnnotationMono-VF.ttf", host, Some("owner@example.com")).await;
-		assert!(font.starts_with("HTTP/1.1 200"), "{}", &font[..font.len().min(200)]);
+		let font = fetch(
+			port,
+			"/fonts/AnnotationMono-VF.ttf",
+			host,
+			Some("owner@example.com"),
+		)
+		.await;
+		assert!(
+			font.starts_with("HTTP/1.1 200"),
+			"{}",
+			&font[..font.len().min(200)]
+		);
 		assert!(font.to_lowercase().contains("max-age=604800"));
 		let socket = fetch(port, "/ws", host, Some("mallory@example.com")).await;
 		assert!(socket.starts_with("HTTP/1.1 403"), "{socket}");

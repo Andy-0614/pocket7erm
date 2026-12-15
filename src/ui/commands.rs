@@ -11,9 +11,9 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tracing::{info, warn};
 
 use crate::config::{self, Config, ConfigError};
+use crate::hub::Hub;
 use crate::i18n::Lang;
 use crate::state::{SharedState, UserEntry};
-use crate::hub::Hub;
 use crate::terminal;
 use crate::{autostart, forwarder, platform, tray};
 
@@ -115,7 +115,10 @@ fn now_seconds() -> i64 {
 fn launch_with_history(ctx: &AppCtx, shell: &str, user: &str) -> Result<terminal::Launch, String> {
 	let days: u32 = lock(&ctx.config).history_days;
 	let files = crate::history::prepare(&history_dir(ctx), user, days, now_seconds());
-	Ok(terminal::launch_for(shell, user, &platform::current_user(), cfg!(windows))?.with_history(files.as_ref()))
+	Ok(
+		terminal::launch_for(shell, user, &platform::current_user(), cfg!(windows))?
+			.with_history(files.as_ref()),
+	)
 }
 
 /// 本機這個端口有沒有程式在聽。連得上就是有，localhost 沒人聽時會立刻被拒絕。
@@ -472,8 +475,14 @@ pub fn remote_status(ctx: State<'_, AppCtx>) -> RemoteView {
 	RemoteView {
 		installed: crate::tailscale::find_cli().is_some(),
 		running: remote.is_some(),
-		url: remote.as_ref().map(|run| run.url.clone()).unwrap_or_default(),
-		qr_svg: remote.as_ref().map(|run| run.qr_svg.clone()).unwrap_or_default(),
+		url: remote
+			.as_ref()
+			.map(|run| run.url.clone())
+			.unwrap_or_default(),
+		qr_svg: remote
+			.as_ref()
+			.map(|run| run.qr_svg.clone())
+			.unwrap_or_default(),
 	}
 }
 
@@ -538,7 +547,10 @@ fn remote_start(ctx: &AppCtx) -> Result<(), String> {
 	// 埠號 0：由系統挑空的埠，且只聽 127.0.0.1。
 	let listener = tauri::async_runtime::block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
 		.map_err(|error| error.to_string())?;
-	let port: u16 = listener.local_addr().map_err(|error| error.to_string())?.port();
+	let port: u16 = listener
+		.local_addr()
+		.map_err(|error| error.to_string())?
+		.port();
 	crate::tailscale::serve_on(&cli, port)?;
 	let app = crate::ui::remote::router(remote_ctx);
 	let task = tauri::async_runtime::spawn(async move {
@@ -546,7 +558,11 @@ fn remote_start(ctx: &AppCtx) -> Result<(), String> {
 			warn!("remote server stopped: {error}");
 		}
 	});
-	let url = format!("https://{}:{}/", identity.dns_name, crate::tailscale::HTTPS_PORT);
+	let url = format!(
+		"https://{}:{}/",
+		identity.dns_name,
+		crate::tailscale::HTTPS_PORT
+	);
 	let qr_svg = qr_svg(&url)?;
 	*lock(&ctx.remote) = Some(RemoteRun {
 		task,

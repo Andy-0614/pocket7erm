@@ -105,8 +105,14 @@ mod tests {
 		assert!(host_allowed("pc.tail1234.ts.net", "pc.tail1234.ts.net."));
 		assert!(!host_allowed("evil.com", "pc.tail1234.ts.net."));
 		assert!(!host_allowed("pc.tail1234.ts.net", ""));
-		assert!(origin_allowed("https://pc.tail1234.ts.net", "pc.tail1234.ts.net."));
-		assert!(!origin_allowed("http://pc.tail1234.ts.net", "pc.tail1234.ts.net."));
+		assert!(origin_allowed(
+			"https://pc.tail1234.ts.net",
+			"pc.tail1234.ts.net."
+		));
+		assert!(!origin_allowed(
+			"http://pc.tail1234.ts.net",
+			"pc.tail1234.ts.net."
+		));
 		assert!(!origin_allowed("https://evil.com", "pc.tail1234.ts.net."));
 	}
 }

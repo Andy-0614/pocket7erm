@@ -341,12 +341,20 @@ mod tests {
 	fn config_folder_follows_each_platform() {
 		let some = |text: &str| Some(text.to_string());
 		assert_eq!(
-			user_config_dir(true, false, some("C:\\Users\\a\\AppData\\Roaming"), None, None),
+			user_config_dir(
+				true,
+				false,
+				some("C:\\Users\\a\\AppData\\Roaming"),
+				None,
+				None
+			),
 			Some(PathBuf::from("C:\\Users\\a\\AppData\\Roaming").join("pocket7erm"))
 		);
 		assert_eq!(
 			user_config_dir(false, true, None, None, some("/Users/a")),
-			Some(PathBuf::from("/Users/a/Library/Application Support/pocket7erm"))
+			Some(PathBuf::from(
+				"/Users/a/Library/Application Support/pocket7erm"
+			))
 		);
 		assert_eq!(
 			user_config_dir(false, false, None, some("/x"), some("/home/a")),
@@ -362,11 +370,7 @@ mod tests {
 	use super::*;
 
 	fn temp_file(name: &str) -> PathBuf {
-		let dir = env::temp_dir().join(format!(
-			"pocket7erm_test_{}_{}",
-			name,
-			std::process::id()
-		));
+		let dir = env::temp_dir().join(format!("pocket7erm_test_{}_{}", name, std::process::id()));
 		fs::create_dir_all(&dir).unwrap();
 		dir.join("config.toml")
 	}
@@ -412,11 +416,7 @@ mod tests {
 		let (config, first_run) = load(&path).unwrap();
 		assert!(first_run);
 		assert_eq!(config, Config::default());
-		assert!(
-			fs::read_to_string(&path)
-				.unwrap()
-				.contains("# pocket7erm")
-		);
+		assert!(fs::read_to_string(&path).unwrap().contains("# pocket7erm"));
 		let (_, second_run) = load(&path).unwrap();
 		assert!(!second_run);
 	}

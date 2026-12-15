@@ -87,7 +87,10 @@ pub fn unix_history_env(shell: &str, files: Option<&HistoryFiles>) -> Vec<(Strin
 		match files {
 			Some(files) => {
 				vars.push(("HISTFILE".to_string(), files.recall.display().to_string()));
-				vars.push(("PROMPT_COMMAND".to_string(), bash_prompt_command(&files.log)));
+				vars.push((
+					"PROMPT_COMMAND".to_string(),
+					bash_prompt_command(&files.log),
+				));
 			}
 			None => vars.push(("HISTFILE".to_string(), "/dev/null".to_string())),
 		}
@@ -95,7 +98,9 @@ pub fn unix_history_env(shell: &str, files: Option<&HistoryFiles>) -> Vec<(Strin
 		&& let Some(files) = files
 		&& let Some(dir) = write_zsh_dir(files)
 	{
-		let original: String = env::var("ZDOTDIR").or_else(|_| env::var("HOME")).unwrap_or_default();
+		let original: String = env::var("ZDOTDIR")
+			.or_else(|_| env::var("HOME"))
+			.unwrap_or_default();
 		vars.push(("P7_ZDOTDIR".to_string(), original));
 		vars.push(("ZDOTDIR".to_string(), dir.display().to_string()));
 	}
@@ -149,7 +154,8 @@ mod tests {
 		std::fs::create_dir_all(&dir).unwrap();
 		let files = files(&dir);
 		std::fs::write(&files.recall, "echo old_command\n").unwrap();
-		let script = "echo first_cmd\necho 'my password is 1'\necho \"quote\\\"d\\tab\"\necho 繁體\n";
+		let script =
+			"echo first_cmd\necho 'my password is 1'\necho \"quote\\\"d\\tab\"\necho 繁體\n";
 		let mut command = std::process::Command::new(bash);
 		command
 			.args(["--norc", "--noprofile", "-i"])
@@ -172,7 +178,10 @@ mod tests {
 		assert!(!log.contains("old_command"), "log was: {log}");
 		assert!(log.contains("繁體"), "log was: {log}");
 		for line in log.lines() {
-			assert!(line.starts_with("{\"ts\":") && line.ends_with("\"}"), "bad line: {line}");
+			assert!(
+				line.starts_with("{\"ts\":") && line.ends_with("\"}"),
+				"bad line: {line}"
+			);
 		}
 		let _ = std::fs::remove_dir_all(&dir);
 	}
