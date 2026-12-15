@@ -22,7 +22,8 @@ How it works:
 1. Every shell runs in a real terminal (ConPTY on Windows, a system pty on macOS and Linux), so vim, nano and other full-screen programs work.
 2. `hub` keeps one shell per user name alive. The window and the phone page attach to the same shell and see the same screen.
 3. Remote access: the app listens only on `127.0.0.1`. `tailscale serve` adds HTTPS. Every request must carry the Tailscale identity header of the PC's owner. Off at every start. See `SECURITY.md`.
-4. Other accounts: on macOS and Linux the shell is `su -` in a real terminal. On Windows other accounts are not supported.
+4. PowerShell starts with `-NoProfile`: your own profile is not loaded, so the look is the same on every machine and comes from this app. Themes, if any, are added by this app.
+5. Other accounts: on macOS and Linux the shell is `su -` in a real terminal. On Windows other accounts are not supported.
 
 ## 繁體中文
 
@@ -44,4 +45,5 @@ How it works:
 1. 每個 shell 都跑在真的終端機裡（Windows 是 ConPTY，macOS 與 Linux 是系統 pty），所以 vim、nano 這類全螢幕程式都能用。
 2. `hub` 讓每個使用者名稱各有一個一直活著的 shell。視窗與手機頁面接到同一個 shell，看到同一個畫面。
 3. 遠端連線：程式只聽 `127.0.0.1`，由 `tailscale serve` 提供 HTTPS。每個請求都要帶這台電腦擁有者的 Tailscale 身分標頭。每次啟動都是關的。見 `SECURITY.md`。
-4. 其他帳號：macOS 與 Linux 在真終端機裡用 `su -`。Windows 不支援其他帳號。
+4. PowerShell 以 `-NoProfile` 啟動：不載入你自己的 profile，外觀在每台電腦都一致，由本程式決定。要有主題也是由本程式加上去。
+5. 其他帳號：macOS 與 Linux 在真終端機裡用 `su -`。Windows 不支援其他帳號。

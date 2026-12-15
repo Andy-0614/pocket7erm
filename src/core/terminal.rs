@@ -194,6 +194,10 @@ fn cwd_report_args_with(shell: &str, history: Option<&HistoryFiles>) -> Vec<Stri
 	);
 	vec![
 		"-NoLogo".to_string(),
+		// The user's own profile is not loaded: the look comes from this app, so every machine
+		// looks the same, and a broken profile cannot spill errors into the terminal.
+		// 不載入使用者自己的 profile：外觀由本程式決定，每台電腦一致，壞掉的 profile 也不會把錯誤噴進終端機。
+		"-NoProfile".to_string(),
 		"-NoExit".to_string(),
 		"-Command".to_string(),
 		script,
@@ -392,6 +396,12 @@ mod tests {
 		assert!(script.contains("ListPredictionTooltip="));
 		assert!(script.starts_with("$e=[char]27; try {"));
 		assert!(script.ends_with("catch {};"));
+	}
+
+	#[test]
+	fn powershell_never_loads_the_user_profile() {
+		let args = cwd_report_args("pwsh");
+		assert!(args.iter().any(|arg| arg == "-NoProfile"));
 	}
 
 	#[test]
