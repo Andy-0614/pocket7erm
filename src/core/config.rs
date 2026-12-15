@@ -114,16 +114,57 @@ impl Config {
 	}
 }
 
-/// Config file location: config.toml next to the executable. The current folder is not used,
-/// because it is not fixed when the app starts at login.
-/// 設定檔位置：執行檔旁邊的 config.toml。不用目前工作目錄，因為開機自啟時工作目錄不固定。
+/// Per-user config folder for this app: %APPDATA% on Windows, ~/Library/Application Support on
+/// macOS, $XDG_CONFIG_HOME or ~/.config on Linux. Pure function so it can be tested.
+/// 這個 App 的使用者設定資料夾：Windows 是 %APPDATA%，macOS 是 ~/Library/Application Support，
+/// Linux 是 $XDG_CONFIG_HOME 或 ~/.config。寫成純函式方便測試。
+fn user_config_dir(
+	windows: bool,
+	mac: bool,
+	appdata: Option<String>,
+	xdg: Option<String>,
+	home: Option<String>,
+) -> Option<PathBuf> {
+	let base: PathBuf = if windows {
+		PathBuf::from(appdata.filter(|value| !value.is_empty())?)
+	} else if mac {
+		PathBuf::from(home.filter(|value| !value.is_empty())?).join("Library/Application Support")
+	} else if let Some(dir) = xdg.filter(|value| !value.is_empty()) {
+		PathBuf::from(dir)
+	} else {
+		PathBuf::from(home.filter(|value| !value.is_empty())?).join(".config")
+	};
+	Some(base.join("pocket7erm"))
+}
+
+/// Config file location. A config.toml next to the executable wins (portable use and older
+/// installs). Otherwise it lives in the per-user config folder, because an installed app
+/// (for example the MSI under Program Files) cannot write next to its own executable.
+/// The current folder is not used, because it is not fixed when the app starts at login.
+/// 設定檔位置。執行檔旁邊已有 config.toml 就用它（可攜使用與舊安裝）；否則放在使用者設定資料夾，
+/// 因為裝好的程式（例如 MSI 裝在 Program Files）不能寫入自己執行檔旁邊。不用目前工作目錄，因為開機自啟時不固定。
 pub fn default_path() -> PathBuf {
-	if let Ok(exe) = env::current_exe()
-		&& let Some(dir) = exe.parent()
+	let beside_exe: Option<PathBuf> = env::current_exe()
+		.ok()
+		.and_then(|exe| exe.parent().map(|dir| dir.join("config.toml")));
+	if let Some(path) = &beside_exe
+		&& path.exists()
+	{
+		return path.clone();
+	}
+	let user_dir: Option<PathBuf> = user_config_dir(
+		cfg!(windows),
+		cfg!(target_os = "macos"),
+		env::var("APPDATA").ok(),
+		env::var("XDG_CONFIG_HOME").ok(),
+		env::var("HOME").ok(),
+	);
+	if let Some(dir) = user_dir
+		&& fs::create_dir_all(&dir).is_ok()
 	{
 		return dir.join("config.toml");
 	}
-	PathBuf::from("config.toml")
+	beside_exe.unwrap_or_else(|| PathBuf::from("config.toml"))
 }
 
 /// 第一次啟動時寫出去的設定檔，內容就是 config.example.toml（附註解，給人看得懂）。
@@ -292,6 +333,28 @@ fn set_top_level_value(text: &str, key: &str, value_text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+	#[test]
+	fn config_folder_follows_each_platform() {
+		let some = |text: &str| Some(text.to_string());
+		assert_eq!(
+			user_config_dir(true, false, some("C:\\Users\\a\\AppData\\Roaming"), None, None),
+			Some(PathBuf::from("C:\\Users\\a\\AppData\\Roaming").join("pocket7erm"))
+		);
+		assert_eq!(
+			user_config_dir(false, true, None, None, some("/Users/a")),
+			Some(PathBuf::from("/Users/a/Library/Application Support/pocket7erm"))
+		);
+		assert_eq!(
+			user_config_dir(false, false, None, some("/x"), some("/home/a")),
+			Some(PathBuf::from("/x/pocket7erm"))
+		);
+		assert_eq!(
+			user_config_dir(false, false, None, None, some("/home/a")),
+			Some(PathBuf::from("/home/a/.config/pocket7erm"))
+		);
+		assert_eq!(user_config_dir(true, false, None, None, None), None);
+	}
+
 	use super::*;
 
 	fn temp_file(name: &str) -> PathBuf {

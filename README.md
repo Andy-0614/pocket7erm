@@ -27,6 +27,12 @@ A small Windows tray app that gives your PC a persistent shell (PowerShell on Wi
 2. Check it against `SHA256SUMS.txt` (see [docs/install.md](docs/install.md)).
 3. For phone access, follow [docs/remote.md](docs/remote.md).
 
+### Requirements
+
+- **Desktop use needs nothing else.** The terminal works on its own.
+- **Phone access needs Tailscale on both the PC and the phone.** The phone must install the Tailscale app and stay signed in while you use it. Turn it off when you do not need it. This is the main inconvenience today.
+- **Planned:** a way to reach the PC from a phone without installing Tailscale on the phone. Not available yet.
+
 ### Safety
 
 Anyone who passes the Tailscale identity check can run any command on your PC. Never sign in to Tailscale with a shared account. Details and how to report a problem: [SECURITY.md](SECURITY.md).
@@ -61,6 +67,12 @@ MIT, see [LICENSE](LICENSE). Bundled fonts and libraries keep their own licenses
 1. 到 [Releases](../../releases/latest) 下載安裝檔。
 2. 用 `SHA256SUMS.txt` 核對檔案（見 [docs/install.md](docs/install.md)）。
 3. 要用手機連，照 [docs/remote.md](docs/remote.md) 設定。
+
+### 需求
+
+- **只在電腦上用，不需要別的東西。** 終端機自己就能用。
+- **用手機連，電腦和手機都要裝 Tailscale。** 手機要安裝 Tailscale App，使用期間要保持登入，不用時再關掉。這是目前最大的不便。
+- **計畫中：** 手機不必安裝 Tailscale 也能連到電腦的方式。目前還沒有。
 
 ### 安全
 

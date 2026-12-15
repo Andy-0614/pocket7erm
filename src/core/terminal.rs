@@ -256,15 +256,19 @@ fn pastel_colors_script() -> String {
 		("Comment", 157, 143, 165),
 		("Type", 255, 229, 180),
 		("Member", 160, 196, 255),
-		("InlinePrediction", 120, 108, 130),
+		("InlinePrediction", 176, 164, 190),
 		("Error", 255, 154, 162),
 	];
 	let mut entries: Vec<String> = Vec::new();
 	for (token, red, green, blue) in palette {
 		entries.push(format!("{token}=($e+'[38;2;{red};{green};{blue}m')"));
 	}
+	// The list-view prediction labels (such as "<History(1)>") use their own tokens that older
+	// PSReadLine versions do not have, so they get a separate try. 清單預測的標籤（如 "<History(1)>"）用另外的項目，
+	// 舊版 PSReadLine 沒有，所以分開 try，失敗也不影響上面的顏色。
 	format!(
-		"$e=[char]27; try {{ Set-PSReadLineOption -Colors @{{ {} }} }} catch {{}};",
+		"$e=[char]27; try {{ Set-PSReadLineOption -Colors @{{ {} }} }} catch {{}}; \
+		 try {{ Set-PSReadLineOption -Colors @{{ ListPrediction=($e+'[38;2;195;177;225m'); ListPredictionTooltip=($e+'[38;2;176;164;190m') }} }} catch {{}};",
 		entries.join("; ")
 	)
 }
@@ -385,6 +389,7 @@ mod tests {
 		for token in ["Command", "Parameter", "String", "InlinePrediction", "Error"] {
 			assert!(script.contains(&format!("{token}=")), "{token}");
 		}
+		assert!(script.contains("ListPredictionTooltip="));
 		assert!(script.starts_with("$e=[char]27; try {"));
 		assert!(script.ends_with("catch {};"));
 	}
