@@ -73,6 +73,24 @@ function followCursor() {
 		scroller.scrollTop = Math.max(0, top + cellHeight - scroller.clientHeight + 6);
 	}
 }
+// The on-screen keyboard shrinks the visual viewport only (overlays-content). Fit the page to it,
+// so the scroll range follows the visible height and the cursor stays in view.
+// 螢幕鍵盤只會縮小可視區域（overlays-content）。讓頁面貼合它，捲動範圍才會跟著可視高度走，游標也保持在畫面內。
+function fitViewport() {
+	const viewport = window.visualViewport;
+	if (!viewport) {
+		return;
+	}
+	document.body.style.height = `${viewport.height}px`;
+	document.body.style.transform = `translateY(${viewport.offsetTop}px)`;
+	followCursor();
+}
+if (window.visualViewport) {
+	window.visualViewport.addEventListener("resize", fitViewport);
+	window.visualViewport.addEventListener("scroll", fitViewport);
+}
+window.addEventListener("resize", fitViewport);
+fitViewport();
 // A fake fit for the shared helpers: only re-measures, never changes the grid.
 // 給共用工具用的假 fit：只重新量測，不改格子數。
 const noFit = { fit: () => followCursor() };

@@ -224,7 +224,16 @@ window.TermExtras = (function () {
 				if (options.scroller && Math.abs(event.clientX - previous.x) > Math.abs(event.clientY - previous.y)) {
 					return;
 				}
-				dragRest += event.clientY - previous.y;
+				let moveY = event.clientY - previous.y;
+					if (options.scroller) {
+						// The grid can be taller than the screen (keyboard open): pan it first, and only
+						// the part left over at the edge scrolls the history.
+						// 格子可能比螢幕高（鍵盤開著）：先平移格子，到邊界剩下的才捲歷史。
+						const before = options.scroller.scrollTop;
+						options.scroller.scrollTop = before - moveY;
+						moveY -= before - options.scroller.scrollTop;
+					}
+					dragRest += moveY;
 				const lines = Math.trunc(dragRest / lineHeight);
 				if (lines !== 0) {
 					term.scrollLines(-lines);
