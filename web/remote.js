@@ -16,9 +16,8 @@ const term = new Terminal({
 	fontFamily: TermExtras.fontFamily,
 	theme: TermExtras.theme,
 });
-const fit = new FitAddon.FitAddon();
-term.loadAddon(fit);
-term.open(document.getElementById("term"));
+term.open(document.getElementById("grid"));
+const scroller = document.getElementById("term");
 
 // wss only: the page itself was served over https by Tailscale.
 // 只用 wss：頁面本身就是 Tailscale 提供的 https。
@@ -46,26 +45,37 @@ function waitQuiet() {
 }
 setTimeout(finishLoading, 6000);
 
-// Tell the shell the size only when it really changed, and only after it settled.
-// Each resize makes the shell repaint its prompt line, which wipes what you were typing.
-// 大小真的變了、而且穩定後才通知 shell。每次改大小 shell 都會重畫提示列，會把正在打的字洗掉。
-let sentSize = "";
-let sizeTimer = 0;
-function pushSize() {
-	if (socket.readyState !== WebSocket.OPEN) {
+// The PC window decides the shell size ("s<cols>,<rows>"). The phone draws that same grid and
+// scrolls sideways, and never sends its own size, so a narrow phone cannot squeeze the PC terminal.
+// 電腦視窗決定 shell 大小（"s<欄>,<列>"）。手機畫出同樣的格子、用左右滑動看，不送自己的大小，窄螢幕就不會擠壓電腦的終端機。
+function applySize(text) {
+	const [cols, rows] = text.split(",").map(Number);
+	if (cols > 0 && rows > 0 && (cols !== term.cols || rows !== term.rows)) {
+		term.resize(cols, rows);
+	}
+}
+// Keep the cursor in view: scroll the grid so the cursor cell is visible, only when it is outside.
+// 讓游標保持在畫面內：只有游標跑到可視範圍外才捲動。
+function followCursor() {
+	const screen = document.querySelector("#grid .xterm-screen");
+	if (!screen) {
 		return;
 	}
-	const size = `r${term.cols},${term.rows}`;
-	if (size !== sentSize) {
-		sentSize = size;
-		socket.send(size);
+	const cellWidth = screen.offsetWidth / term.cols;
+	const cellHeight = screen.offsetHeight / term.rows;
+	const buffer = term.buffer.active;
+	const left = buffer.cursorX * cellWidth;
+	const top = buffer.cursorY * cellHeight;
+	if (left < scroller.scrollLeft || left + cellWidth > scroller.scrollLeft + scroller.clientWidth - 12) {
+		scroller.scrollLeft = Math.max(0, left + cellWidth - scroller.clientWidth + 12);
+	}
+	if (top < scroller.scrollTop || top + cellHeight > scroller.scrollTop + scroller.clientHeight - 6) {
+		scroller.scrollTop = Math.max(0, top + cellHeight - scroller.clientHeight + 6);
 	}
 }
-function sendSize() {
-	fit.fit();
-	clearTimeout(sizeTimer);
-	sizeTimer = setTimeout(pushSize, 250);
-}
+// A fake fit for the shared helpers: only re-measures, never changes the grid.
+// 給共用工具用的假 fit：只重新量測，不改格子數。
+const noFit = { fit: () => followCursor() };
 
 // While old output is replayed, the terminal answers old questions in it (cursor position, focus).
 // Those answers are stale: typed into the shell they show up as garbage and eat real keys.
@@ -89,8 +99,6 @@ setInterval(ping, 5000);
 
 socket.addEventListener("open", () => {
 	showBar();
-	fit.fit();
-	pushSize();
 	ping();
 	waitQuiet();
 });
@@ -100,6 +108,10 @@ socket.addEventListener("message", (event) => {
 			// Answer to our ping. 這是對我們 ping 的回應
 			latency = `${Math.round(performance.now() - Number(event.data.slice(1)))} ms`;
 			showBar();
+			return;
+		}
+		if (event.data.startsWith("s")) {
+			applySize(event.data.slice(1));
 			return;
 		}
 		// "x" = the shell ended. "x" 代表 shell 結束
@@ -117,10 +129,11 @@ socket.addEventListener("message", (event) => {
 		replaying = bytes.length > 1500;
 		term.write(bytes, () => {
 			replaying = false;
+			followCursor();
 		});
 		return;
 	}
-	term.write(bytes);
+	term.write(bytes, followCursor);
 });
 socket.addEventListener("close", () => {
 	bar.textContent = TEXT.lost;
@@ -130,7 +143,8 @@ socket.addEventListener("close", () => {
 // 與桌面視窗共用：功能鍵列（Esc、Ctrl、Alt、Fn、方向鍵）與雙指縮放字體。
 TermExtras.attach({
 	term: term,
-	fit: fit,
+	fit: noFit,
+	scroller: scroller,
 	send: (keys) => {
 		// Terminal answers (startup question of a new shell) must pass even while loading.
 		// 終端機的回答（新 shell 啟動時的詢問）載入中也要放行。
@@ -142,10 +156,3 @@ TermExtras.attach({
 	keysEl: document.getElementById("keys"),
 	element: document.getElementById("term"),
 });
-// A new font size changes the grid, so tell the shell.
-// 字體大小改變會讓欄列數變動，要通知 shell。
-term.onResize(() => {
-	clearTimeout(sizeTimer);
-	sizeTimer = setTimeout(pushSize, 250);
-});
-window.addEventListener("resize", sendSize);

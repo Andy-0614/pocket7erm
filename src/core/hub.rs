@@ -22,6 +22,9 @@ pub struct Shared {
 	sender: broadcast::Sender<Vec<u8>>,
 	scrollback: Mutex<Vec<u8>>,
 	ended: AtomicBool,
+	/// Current terminal size (cols, rows). Set by the desktop window; the phone only reads it.
+	/// 目前終端機大小（欄、列）。由桌面視窗決定，手機只讀取。
+	size: Mutex<(u16, u16)>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -50,7 +53,15 @@ impl Shared {
 	}
 
 	pub fn resize(&self, cols: u16, rows: u16) -> Result<(), String> {
-		lock(&self.session).resize(cols.clamp(1, 500), rows.clamp(1, 500))
+		let (cols, rows) = (cols.clamp(1, 500), rows.clamp(1, 500));
+		lock(&self.session).resize(cols, rows)?;
+		*lock(&self.size) = (cols, rows);
+		Ok(())
+	}
+
+	/// The size the shell runs at, so a viewer can draw the same grid. Shell 目前的大小，觀看者照這個格子畫。
+	pub fn size(&self) -> (u16, u16) {
+		*lock(&self.size)
 	}
 
 	/// Feed shell output to the history and to every viewer. An empty chunk means the shell ended.
@@ -119,6 +130,7 @@ impl Hub {
 			sender,
 			scrollback: Mutex::new(Vec::new()),
 			ended: AtomicBool::new(false),
+			size: Mutex::new((cols.clamp(1, 500), rows.clamp(1, 500))),
 		});
 		shells.insert(user.to_string(), Arc::clone(&shared));
 		pump(Arc::clone(&shared), output);
@@ -175,7 +187,18 @@ mod tests {
 			sender,
 			scrollback: Mutex::new(Vec::new()),
 			ended: AtomicBool::new(false),
+			size: Mutex::new((80, 24)),
 		}
+	}
+
+	#[test]
+	fn resize_is_remembered_and_clamped() {
+		let shared = bare();
+		assert_eq!(shared.size(), (80, 24));
+		shared.resize(132, 40).unwrap();
+		assert_eq!(shared.size(), (132, 40));
+		shared.resize(9000, 0).unwrap();
+		assert_eq!(shared.size(), (500, 1));
 	}
 
 	#[test]

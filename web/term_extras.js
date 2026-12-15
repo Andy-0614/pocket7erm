@@ -215,7 +215,15 @@ window.TermExtras = (function () {
 			} else if (pointers.size === 1 && event.pointerType === "touch") {
 				// One finger drag scrolls the history: finger down = older lines.
 				// 單指拖曳捲動歷史：手指往下拉，看到比較舊的內容。
+				// A sideways drag pans the grid when the page has a scroller (phone page).
+				// 頁面有捲動容器（手機頁）時，左右拖曳是平移格子。
+				if (options.scroller) {
+					options.scroller.scrollLeft -= event.clientX - previous.x;
+				}
 				const lineHeight = Math.max(element.clientHeight / term.rows, 1);
+				if (options.scroller && Math.abs(event.clientX - previous.x) > Math.abs(event.clientY - previous.y)) {
+					return;
+				}
 				dragRest += event.clientY - previous.y;
 				const lines = Math.trunc(dragRest / lineHeight);
 				if (lines !== 0) {

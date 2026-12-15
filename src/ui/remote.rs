@@ -37,7 +37,6 @@ const PAGE: &str = include_str!("../../web/remote.html");
 const REMOTE_JS: &str = include_str!("../../web/remote.js");
 const XTERM_JS: &str = include_str!("../../web/vendor/xterm.js");
 const XTERM_CSS: &str = include_str!("../../web/vendor/xterm.css");
-const FIT_JS: &str = include_str!("../../web/vendor/addon-fit.js");
 const EXTRAS_JS: &str = include_str!("../../web/term_extras.js");
 const FAVICON: &str = include_str!("../../web/favicon.svg");
 const MONO_FONT: &[u8] = include_bytes!("../../web/vendor/fonts/AnnotationMono-VF.ttf");
@@ -49,7 +48,6 @@ pub fn router(ctx: Arc<RemoteCtx>) -> Router {
 		.route("/", get(page))
 		.route("/remote.js", get(|| asset(REMOTE_JS, "text/javascript")))
 		.route("/xterm.js", get(|| asset(XTERM_JS, "text/javascript")))
-		.route("/addon-fit.js", get(|| asset(FIT_JS, "text/javascript")))
 		.route("/term_extras.js", get(|| asset(EXTRAS_JS, "text/javascript")))
 		.route("/xterm.css", get(|| asset(XTERM_CSS, "text/css")))
 		.route("/favicon.svg", get(|| asset(FAVICON, "image/svg+xml")))
@@ -155,8 +153,11 @@ async fn socket(
 
 /// Join the browser and the shared shell. Output goes out as binary, input comes in as text.
 /// 把瀏覽器與共用的 shell 接起來。輸出用二進位送出，輸入用文字收進。
-/// Text protocol: `i<keys>` input, `r<cols>,<rows>` resize. Server text `x` means the shell ended.
-/// 文字協定：`i<按鍵>` 輸入、`r<欄>,<列>` 調整大小；伺服器送 `x` 代表 shell 已結束。
+/// Text protocol: `i<keys>` input, `p<time>` ping. Server text `s<cols>,<rows>` is the shell size,
+/// `x` means the shell ended. The phone never resizes the shell: the PC window decides the size and
+/// the phone scrolls sideways, so a narrow phone does not squeeze the PC terminal.
+/// 文字協定：`i<按鍵>` 輸入、`p<時間>` 延遲測量；伺服器送 `s<欄>,<列>` 是 shell 大小，`x` 代表 shell 已結束。
+/// 手機不會改 shell 大小：大小由電腦視窗決定，手機用左右滑動看，窄螢幕就不會擠壓電腦的終端機。
 async fn bridge(ctx: Arc<RemoteCtx>, mut socket: WebSocket) {
 	let shell: Arc<Shared> = match ctx.hub.open(&ctx.user, &ctx.launch, 80, 24) {
 		Ok(shell) => shell,
@@ -168,11 +169,25 @@ async fn bridge(ctx: Arc<RemoteCtx>, mut socket: WebSocket) {
 	};
 	info!("remote connected");
 	let (history, mut receiver) = shell.attach();
+	let mut shown_size = shell.size();
+	if socket.send(size_message(shown_size)).await.is_err() {
+		return;
+	}
+	let mut size_tick = tokio::time::interval(std::time::Duration::from_millis(400));
 	if !history.is_empty() && socket.send(Message::Binary(Bytes::from(history))).await.is_err() {
 		return;
 	}
 	loop {
 		tokio::select! {
+			_ = size_tick.tick() => {
+				let now = shell.size();
+				if now != shown_size {
+					shown_size = now;
+					if socket.send(size_message(now)).await.is_err() {
+						return;
+					}
+				}
+			}
 			output = receiver.recv() => match output {
 				Ok(bytes) if bytes.is_empty() => {
 					let _ = socket.send(Message::Text("x".into())).await;
@@ -208,12 +223,13 @@ async fn bridge(ctx: Arc<RemoteCtx>, mut socket: WebSocket) {
 fn handle_text(shell: &Shared, text: &str) {
 	if let Some(keys) = text.strip_prefix('i') {
 		let _ = shell.write_input(keys.as_bytes());
-	} else if let Some(size) = text.strip_prefix('r')
-		&& let Some((cols, rows)) = size.split_once(',')
-		&& let (Ok(cols), Ok(rows)) = (cols.parse::<u16>(), rows.parse::<u16>())
-	{
-		let _ = shell.resize(cols, rows);
 	}
+}
+
+/// The `s<cols>,<rows>` message that tells the phone how big the shell is.
+/// 告訴手機 shell 多大的 `s<欄>,<列>` 訊息。
+fn size_message((cols, rows): (u16, u16)) -> Message {
+	Message::Text(format!("s{cols},{rows}").into())
 }
 
 #[cfg(test)]

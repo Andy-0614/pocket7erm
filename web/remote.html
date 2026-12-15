@@ -16,7 +16,10 @@
 		/* Full-screen terminal on a soft plum base. 柔和梅子色底、全螢幕終端機。 */
 		html, body { margin: 0; height: 100%; background: #1d1824; touch-action: none; }
 		body { display: flex; flex-direction: column; }
-		#term { flex: 1; min-height: 0; padding: 6px; box-sizing: border-box; }
+		/* The shell keeps the PC's width. The phone scrolls sideways instead of squeezing it. 手機左右滑動看，不去擠壓電腦的寬度。 */
+		#term { flex: 1; min-height: 0; padding: 6px; box-sizing: border-box; overflow: auto; scrollbar-width: none; }
+		#term::-webkit-scrollbar { display: none; }
+		#grid { width: max-content; }
 		/* Function key row under the terminal. 終端機下方的功能鍵列。 */
 		#keys { flex: none; padding: 6px; background: #251f2d; border-top: 1px solid #4a3f55; }
 		.keys-row { display: flex; gap: 6px; }
@@ -37,12 +40,11 @@
 	</style>
 </head>
 <body>
-	<div id="term"></div>
+	<div id="term"><div id="grid"></div></div>
 	<div id="keys"></div>
 	<div id="bar" role="status"></div>
 	<div id="loading" role="status" aria-live="polite"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><span id="loading-text"></span></div>
 	<script src="/xterm.js"></script>
-	<script src="/addon-fit.js"></script>
 	<script src="/term_extras.js"></script>
 	<script src="/remote.js"></script>
 </body>
