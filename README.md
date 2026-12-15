@@ -27,6 +27,11 @@ A small Windows tray app that gives your PC a persistent shell (PowerShell on Wi
 2. Check it against `SHA256SUMS.txt` (see [docs/install.md](docs/install.md)).
 3. For phone access, follow [docs/remote.md](docs/remote.md).
 
+### Port and system tray
+
+- The forwarding port defaults to `18080`. If it is taken, a banner appears with a box to pick another port (or a free one) and it rebinds at once, no restart. You can also change it in the sidebar under "Forwarding port".
+- **Linux:** the tray icon needs a session bus and, on GNOME, the AppIndicator extension. Without them the app still starts and just uses its window; closing the window then quits. Start with `pocket7erm --no-tray` to skip the tray on purpose. A window left open is always a way to reach the app.
+
 ### Requirements
 
 - **Desktop use needs nothing else.** The terminal works on its own.
@@ -67,6 +72,11 @@ MIT, see [LICENSE](LICENSE). Bundled fonts and libraries keep their own licenses
 1. 到 [Releases](../../releases/latest) 下載安裝檔。
 2. 用 `SHA256SUMS.txt` 核對檔案（見 [docs/install.md](docs/install.md)）。
 3. 要用手機連，照 [docs/remote.md](docs/remote.md) 設定。
+
+### 端口與系統匣
+
+- 轉發端口預設 `18080`。被占用時會出現橫幅，直接輸入別的端口（或按「自動挑空閒埠」），立刻重新綁定，不用重啟。也能在側邊欄「轉發端口」修改。
+- **Linux：** 系統匣圖示需要 session bus，GNOME 還要裝 AppIndicator 擴充功能。沒有時程式照常啟動、只用視窗，關視窗就結束程式。想主動略過系統匣可用 `pocket7erm --no-tray` 啟動。
 
 ### 需求
 

@@ -28,6 +28,9 @@ pub struct AppCtx {
 	pub lang: Mutex<Lang>,
 	/// 執行中才有的錯誤，例如端口被占用
 	pub error: Mutex<Option<String>>,
+	/// True while the error is "forwarding port cannot be opened", so the window offers a port box.
+	/// 錯誤是「轉發端口開不了」時為 true，視窗才會在橫幅給改埠輸入框
+	pub port_busy: Mutex<bool>,
 	/// Shared shells, one per user. 共用的 shell，每個使用者一個
 	pub hub: Arc<Hub>,
 	/// 轉發器的工作，換綁定位址時要重啟
@@ -70,6 +73,7 @@ impl AppCtx {
 			first_run,
 			lang: Mutex::new(lang),
 			error: Mutex::new(None),
+			port_busy: Mutex::new(false),
 			hub: Arc::new(Hub::new()),
 			forwarder: Mutex::new(None),
 			remote: Mutex::new(None),
@@ -139,6 +143,8 @@ pub struct AppView {
 	/// 選中使用者的目標端口現在有沒有程式在監聽
 	pub target_listening: bool,
 	pub error: Option<String>,
+	/// The error is a busy forwarding port: the window shows a box to pick another. 錯誤是轉發端口被占用：視窗顯示改埠輸入框
+	pub port_busy: bool,
 }
 
 pub fn build_view(ctx: &AppCtx) -> AppView {
@@ -163,6 +169,7 @@ pub fn build_view(ctx: &AppCtx) -> AppView {
 		first_run: ctx.first_run,
 		target_listening: is_listening(target_port),
 		error: ctx.config_error.clone().or(runtime_error),
+		port_busy: *lock(&ctx.port_busy),
 	}
 }
 
@@ -189,6 +196,9 @@ pub fn start_forwarder(app: &AppHandle) {
 	if ctx.config_error.is_some() {
 		return;
 	}
+	// A restart starts clean: an old port error must not linger. 重啟就是重來，舊的端口錯誤不能留著
+	*lock(&ctx.error) = None;
+	*lock(&ctx.port_busy) = false;
 	let port: u16 = lock(&ctx.config).listen_port;
 	let lang: Lang = *lock(&ctx.lang);
 	let state: SharedState = Arc::clone(&ctx.state);
@@ -199,7 +209,10 @@ pub fn start_forwarder(app: &AppHandle) {
 				info!("forwarder listening on port {port}");
 				forwarder::serve(listener, state).await;
 			}
-			Err(error) => set_error(&app_handle, lang.err_forward_port(port, &error.to_string())),
+			Err(error) => {
+				*lock(&app_handle.state::<AppCtx>().port_busy) = true;
+				set_error(&app_handle, lang.err_forward_port(port, &error.to_string()));
+			}
 		}
 	});
 	*lock(&ctx.forwarder) = Some(handle);
@@ -301,6 +314,41 @@ pub fn set_autostart(ctx: State<'_, AppCtx>, enabled: bool) -> Result<AppView, S
 		warn!("{error}");
 		"autostart_failed".to_string()
 	})?;
+	Ok(build_view(&ctx))
+}
+
+/// Change the forwarding port: check it, save it, rebind at once without a restart.
+/// 改轉發端口：檢查、存檔、立刻重新綁定，不用重啟。
+#[tauri::command]
+pub fn set_listen_port(
+	app: AppHandle,
+	ctx: State<'_, AppCtx>,
+	port: u32,
+) -> Result<AppView, String> {
+	let new_port: u16 = u16::try_from(port)
+		.ok()
+		.filter(|value| *value != 0)
+		.ok_or_else(|| "bad_port".to_string())?;
+	let same_as_target: bool = ctx
+		.state
+		.snapshot()
+		.users
+		.iter()
+		.any(|user| user.target_port == new_port);
+	if same_as_target {
+		return Err("reserved_port".to_string());
+	}
+	let unchanged: bool = lock(&ctx.config).listen_port == new_port;
+	// Probe first so a taken port never reaches the config file. The running forwarder holds
+	// only the old port, so the probe is fair unless the port did not change.
+	// 先試綁，被占用的端口不會寫進設定檔。執行中的轉發器只占舊端口，所以只有沒換端口時才跳過試綁。
+	if !unchanged && std::net::TcpListener::bind(("127.0.0.1", new_port)).is_err() {
+		return Err("port_in_use".to_string());
+	}
+	ctx.persist(|path| config::save_number(path, "listen_port", u32::from(new_port)))?;
+	lock(&ctx.config).listen_port = new_port;
+	start_forwarder(&app);
+	tray::refresh(&app);
 	Ok(build_view(&ctx))
 }
 

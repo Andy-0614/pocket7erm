@@ -11,8 +11,9 @@
 # 介面語言：auto（跟系統）、zh-tw、en
 language = "auto"
 
-# 轉發器監聽的端口，只綁 127.0.0.1
-listen_port = 8080
+# 轉發器監聽的端口，只綁 127.0.0.1。視窗側邊欄與撞埠橫幅都能直接改，不用動這個檔案
+# Forwarding port, bound to 127.0.0.1 only. Change it in the window too, no restart needed.
+listen_port = 18080
 
 # 視窗裡終端機用的 shell。留空自動選：Windows 用 pwsh（退回 powershell.exe），Linux 用 bash，macOS 用 zsh
 shell = ""

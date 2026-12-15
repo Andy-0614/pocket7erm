@@ -13,7 +13,15 @@
 </head>
 <body>
 	<div class="shell">
-	<div id="error" class="banner" role="alert" hidden></div>
+	<div id="error" class="banner" role="alert" hidden>
+		<span id="error-text"></span>
+		<!-- Shown only when the forwarding port is busy: pick another without a restart. 只在轉發端口被占用時顯示：直接換埠，不用重啟。 -->
+		<form id="error-port-form" class="port-form" hidden>
+			<input id="error-port" type="number" min="1" max="65535" required data-i18n-label="port_label">
+			<button type="submit" data-i18n="port_apply">Apply</button>
+			<button id="error-port-auto" type="button" data-i18n="port_auto">Pick free</button>
+		</form>
+	</div>
 
 	<!-- The whole bar drags the window; each child needs the attribute too. 整條可拖曳視窗；每個子元素也要加屬性。 -->
 	<header class="top" data-tauri-drag-region>
@@ -111,6 +119,21 @@
 					<option value="7" data-i18n="history_7">7 days</option>
 					<option value="30" data-i18n="history_30">30 days</option>
 				</select>
+			</div>
+		</div>
+
+		<!-- Forwarding port: change it here, it rebinds at once. 轉發端口：在這裡改，立刻重新綁定。 -->
+		<div class="side-item">
+			<button class="side-row" type="button" aria-expanded="false" aria-controls="panel-port">
+				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></svg>
+				<span class="side-text"><span class="side-label" data-i18n="port_title">Forwarding port</span><span class="side-desc" data-i18n="port_desc"></span></span>
+				<svg class="chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+			</button>
+			<div id="panel-port" class="side-panel" hidden>
+				<form id="port-form" class="port-form">
+					<input id="port-input" type="number" min="1" max="65535" required data-i18n-label="port_label">
+					<button type="submit" data-i18n="port_apply">Apply</button>
+				</form>
 			</div>
 		</div>
 

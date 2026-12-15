@@ -3,5 +3,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-	tray_forwarder_lib::run();
+	pocket7erm_lib::run();
 }

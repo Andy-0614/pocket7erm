@@ -2354,6 +2354,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "pocket7erm"
+version = "0.2.0"
+dependencies = [
+ "auto-launch",
+ "axum",
+ "getrandom 0.4.4",
+ "portable-pty",
+ "qrcode",
+ "serde",
+ "serde_json",
+ "sha2",
+ "subtle",
+ "sys-locale",
+ "tauri",
+ "tauri-build",
+ "tokio",
+ "toml",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "portable-pty"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3639,28 +3661,6 @@ dependencies = [
  "thread_local",
  "tracing-core",
  "tracing-log",
-]
-
-[[package]]
-name = "tray-forwarder"
-version = "0.1.4"
-dependencies = [
- "auto-launch",
- "axum",
- "getrandom 0.4.4",
- "portable-pty",
- "qrcode",
- "serde",
- "serde_json",
- "sha2",
- "subtle",
- "sys-locale",
- "tauri",
- "tauri-build",
- "tokio",
- "toml",
- "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]

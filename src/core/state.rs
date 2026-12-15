@@ -302,7 +302,7 @@ mod tests {
 			name: "  carol ".to_string(),
 			target_port: 3003,
 		};
-		assert_eq!(state.add_user(entry, &[8080, 7777]), Ok(()));
+		assert_eq!(state.add_user(entry, &[18080, 7777]), Ok(()));
 		let snapshot = state.snapshot();
 		assert_eq!(snapshot.users.len(), 3);
 		assert_eq!(snapshot.users[2].name, "carol");
@@ -311,7 +311,7 @@ mod tests {
 	#[test]
 	fn add_user_rejects_bad_input() {
 		let state = AppState::new(sample_users(), "alice").unwrap();
-		let reserved = [8080u16, 7777];
+		let reserved = [18080u16, 7777];
 		let blank = UserEntry {
 			name: "   ".to_string(),
 			target_port: 3003,
@@ -334,11 +334,11 @@ mod tests {
 		assert_eq!(state.add_user(zero, &reserved), Err(StateError::BadPort));
 		let own = UserEntry {
 			name: "c".to_string(),
-			target_port: 8080,
+			target_port: 18080,
 		};
 		assert_eq!(
 			state.add_user(own, &reserved),
-			Err(StateError::ReservedPort(8080))
+			Err(StateError::ReservedPort(18080))
 		);
 		let same = UserEntry {
 			name: "alice".to_string(),

@@ -11,6 +11,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::state::UserEntry;
 
+/// Default forwarding port. 8080 is one of the most commonly taken ports, so use a rare one.
+/// 預設轉發端口。8080 是最常被占用的埠之一，改用冷門埠，第一次啟動才不會撞。
+pub const DEFAULT_LISTEN_PORT: u16 = 18080;
+
 /// 設定檔內容。每個欄位都有預設值，檔案裡可以只寫想改的欄位。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -35,7 +39,7 @@ impl Default for Config {
 		let first_user: String = crate::core::platform::default_user();
 		Config {
 			language: "auto".to_string(),
-			listen_port: 8080,
+			listen_port: DEFAULT_LISTEN_PORT,
 			shell: String::new(),
 			history_days: crate::core::history::DEFAULT_DAYS,
 			current_user: first_user.clone(),
@@ -359,7 +363,7 @@ mod tests {
 
 	fn temp_file(name: &str) -> PathBuf {
 		let dir = env::temp_dir().join(format!(
-			"tray_forwarder_test_{}_{}",
+			"pocket7erm_test_{}_{}",
 			name,
 			std::process::id()
 		));

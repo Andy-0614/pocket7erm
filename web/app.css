@@ -85,6 +85,8 @@ select, input {
 .warn { margin: 8px 0 0; color: var(--red); font-size: 0.9rem; }
 .url { word-break: break-all; }
 
+.port-form { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 6px; }
+.port-form input { width: 7em; }
 .banner { padding: 8px 16px; background: var(--red); color: var(--bg); text-align: center; font-weight: 600; }
 .notice { margin: 0; padding: 6px 16px; color: var(--red); border-bottom: 1px solid var(--line); font-size: 0.9rem; }
 

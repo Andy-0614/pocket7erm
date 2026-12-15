@@ -29,6 +29,54 @@ pub fn open_file(path: &Path) {
 	}
 }
 
+/// Home folder of `user` from the text of /etc/passwd (field 6). Pure so it can be tested.
+/// 從 /etc/passwd 的文字找 `user` 的家目錄（第 6 欄）。寫成純函式方便測試。
+pub fn home_from_passwd(passwd: &str, user: &str) -> Option<String> {
+	for line in passwd.lines() {
+		let fields: Vec<&str> = line.split(':').collect();
+		if fields.len() >= 6 && fields[0] == user && !fields[5].is_empty() {
+			return Some(fields[5].to_string());
+		}
+	}
+	None
+}
+
+/// Set HOME at startup when it is missing (service, cron, bare environment), so the shell opens in
+/// the user's own home and not in /root. Linux and macOS only. Call before any thread starts.
+/// 啟動時 HOME 沒設（服務、排程、乾淨環境）就補上，shell 才會開在使用者自己的家目錄而不是 /root。
+/// 只在 Linux 與 macOS 做。必須在任何執行緒啟動前呼叫。
+pub fn ensure_home() {
+	if cfg!(windows) {
+		return;
+	}
+	let has_home: bool = std::env::var("HOME").is_ok_and(|value| !value.is_empty());
+	if has_home {
+		return;
+	}
+	let user: String = std::env::var("USER")
+		.or_else(|_| std::env::var("LOGNAME"))
+		.unwrap_or_default();
+	if user.is_empty() {
+		return;
+	}
+	let from_passwd: Option<String> = std::fs::read_to_string("/etc/passwd")
+		.ok()
+		.and_then(|text| home_from_passwd(&text, &user));
+	let fallback: String = if user == "root" {
+		"/root".to_string()
+	} else if cfg!(target_os = "macos") {
+		format!("/Users/{user}")
+	} else {
+		format!("/home/{user}")
+	};
+	let home: String = from_passwd.unwrap_or(fallback);
+	// SAFETY: called at the very start of run(), before any other thread exists.
+	// 安全：在 run() 最開頭呼叫，這時還沒有其他執行緒。
+	unsafe {
+		std::env::set_var("HOME", &home);
+	}
+}
+
 /// 目前登入這台電腦的帳號名稱。
 pub fn current_user() -> String {
 	std::env::var("USERNAME")
@@ -122,6 +170,13 @@ mod tests {
 		.collect();
 		let list = build_user_list("andy", &["Administrator"], &folders);
 		assert_eq!(list, vec!["andy", "Administrator", "bob"]);
+	}
+
+	#[test]
+	fn home_comes_from_passwd_field_six() {
+		let passwd = "root:x:0:0:root:/root:/bin/bash\nandy:x:1000:1000:Andy:/home/andy:/bin/bash\n";
+		assert_eq!(home_from_passwd(passwd, "andy"), Some("/home/andy".to_string()));
+		assert_eq!(home_from_passwd(passwd, "nobody"), None);
 	}
 
 	#[test]

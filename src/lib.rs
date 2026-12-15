@@ -11,16 +11,23 @@ use crate::core::{
 use crate::ui::{commands, tray};
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::{Manager, WindowEvent};
-use tracing::{error, info};
+use tracing::{error, info, warn};
 
 use crate::commands::AppCtx;
 use crate::config::Config;
 use crate::i18n::Lang;
 use crate::state::{AppState, UserEntry};
 
+/// True when the tray icon was created. Without a tray the window is the only way in, so closing it quits.
+/// 系統匣圖示建好了才為 true。沒有系統匣時視窗是唯一入口，所以關視窗就結束程式。
+static TRAY_ACTIVE: AtomicBool = AtomicBool::new(false);
+
 pub fn run() {
+	// First, before any thread starts: make sure HOME is set. 最先做，在任何執行緒啟動前：確保 HOME 有設
+	platform::ensure_home();
 	tracing_subscriber::fmt().with_target(false).init();
 
 	let config_path: PathBuf = config::default_path();
@@ -75,6 +82,7 @@ pub fn run() {
 			commands::remove_user,
 			commands::set_autostart,
 			commands::set_history_days,
+			commands::set_listen_port,
 			commands::set_language,
 			commands::open_config_file,
 			commands::terminal_open,
@@ -88,19 +96,30 @@ pub fn run() {
 		])
 		// 按視窗的關閉鈕只是收進系統匣，轉發繼續跑；真的要結束用系統匣選單的「結束」
 		.on_window_event(|window, event| {
-			if let WindowEvent::CloseRequested { api, .. } = event {
+			if let WindowEvent::CloseRequested { api, .. } = event
+				&& TRAY_ACTIVE.load(Ordering::Relaxed)
+			{
 				api.prevent_close();
 				let _ = window.hide();
 			}
 		})
 		.setup(|app| {
 			let handle = app.handle().clone();
-			tray::create(&handle)?;
+			// The tray is optional: no session bus, no GNOME extension, or --no-tray must not stop the app.
+			// 系統匣是選配：沒有 session bus、GNOME 沒裝擴充功能或帶 --no-tray 都不能讓程式起不來。
+			let want_tray: bool = !std::env::args().any(|argument| argument == "--no-tray");
+			if want_tray {
+				match tray::create(&handle) {
+					Ok(()) => TRAY_ACTIVE.store(true, Ordering::Relaxed),
+					Err(error) => warn!("no tray icon, using the window only: {error}"),
+				}
+			}
 			commands::start_forwarder(&handle);
 			commands::start_watcher(&handle);
 			// 開機自動啟動時帶 --hidden，只放系統匣，不彈出視窗
+			// Without a tray a hidden window could never be reopened, so show it. 沒有系統匣時藏起來就叫不回來，所以照常顯示
 			let hidden: bool = std::env::args().any(|argument| argument == "--hidden");
-			if hidden && let Some(window) = app.get_webview_window("main") {
+			if hidden && TRAY_ACTIVE.load(Ordering::Relaxed) && let Some(window) = app.get_webview_window("main") {
 				let _ = window.hide();
 			}
 			Ok(())

@@ -31,6 +31,12 @@ const I18N = {
 		win_maximize: "最大化或還原",
 		win_close: "關閉（縮到系統匣）",
 		forward: "轉發",
+		port_title: "轉發端口",
+		port_desc: "改完立刻生效，不用重啟",
+		port_label: "轉發端口",
+		port_apply: "套用",
+		port_auto: "自動挑空閒埠",
+		err_port_in_use: "這個端口已被其他程式占用，請換一個",
 		history_title: "指令紀錄",
 		history_desc: "下過的指令保留多久，過期自動忘掉",
 		history_0: "不保留",
@@ -97,6 +103,12 @@ const I18N = {
 		win_maximize: "Maximize or restore",
 		win_close: "Close (to the tray)",
 		forward: "Forwarding",
+		port_title: "Forwarding port",
+		port_desc: "Applies at once, no restart",
+		port_label: "Forwarding port",
+		port_apply: "Apply",
+		port_auto: "Pick a free port",
+		err_port_in_use: "That port is taken by another program, pick another",
 		history_title: "Command history",
 		history_desc: "How long typed commands are kept, then forgotten",
 		history_0: "Off",
@@ -298,7 +310,11 @@ function render(state) {
 
 	const errorBox = $("error");
 	errorBox.hidden = !state.error;
-	errorBox.textContent = state.error || "";
+	$("error-text").textContent = state.error || "";
+	$("error-port-form").hidden = !state.port_busy;
+	if (document.activeElement !== $("port-input")) {
+		$("port-input").value = String(state.listen_port);
+	}
 
 	setSwitch("toggle", "toggle-state", state.enabled);
 	let port = null;
@@ -452,6 +468,27 @@ invoke("remote_status").then(renderRemote).catch(() => {});
 $("history-select").addEventListener("change", (event) =>
 	call("set_history_days", { days: Number(event.target.value) })
 );
+// Change the forwarding port from the sidebar or the busy-port banner. 從側邊欄或撞埠橫幅改轉發端口。
+async function applyPort(value) {
+	const result = await call("set_listen_port", { port: Number(value) });
+	if (result && $("error-port")) {
+		$("error-port").value = "";
+	}
+}
+$("port-form").addEventListener("submit", (event) => {
+	event.preventDefault();
+	applyPort($("port-input").value);
+});
+$("error-port-form").addEventListener("submit", (event) => {
+	event.preventDefault();
+	applyPort($("error-port").value);
+});
+// Free port: let the OS hand one out through a throw-away probe on the backend side is overkill,
+// so pick a random one in the private range and let the backend reject it if taken.
+// 自動挑空閒埠：在動態埠範圍隨機挑一個，被占用就由後端拒絕再按一次。
+$("error-port-auto").addEventListener("click", () => {
+	applyPort(49152 + Math.floor(Math.random() * 16000));
+});
 $("lang-select").addEventListener("change", (event) => call("set_language", { code: event.target.value }));
 
 // ---------- 終端機 ----------
