@@ -25,6 +25,7 @@ Does Tailscale on the phone affect my other apps?
 - A phone allows only one VPN at a time. If you use another VPN app, it and Tailscale cannot be on together. Turn one off.
 - The link works because Tailscale gives your phone a name server for `*.ts.net` names. Keep **Use Tailscale DNS settings** on, or the link will not open.
 - Simplest habit: turn Tailscale on in the phone app only when you use pocket7erm, and off afterwards.
+- Android: if other apps (for example Discord) get stuck while Tailscale is on, use **App split tunneling**. Open it in the Tailscale app, tap the three dots at the top right, and choose **Switch to including**. The menu then reads **Switch to excluding**. Tick only your browser (for example Chrome). Only the browser goes through Tailscale, and every other app stays on the normal network.
 
 ## 繁體中文
 
@@ -49,3 +50,4 @@ Does Tailscale on the phone affect my other apps?
 - 手機同一時間只能開一個 VPN。如果你另外用別的 VPN App，它和 Tailscale 不能同時開，要關掉其中一個。
 - 連結能開，是因為 Tailscale 替手機提供 `*.ts.net` 名稱的解析。請讓**使用 Tailscale DNS 設定**保持開啟，否則連結打不開。
 - 最簡單的習慣：只在要用 pocket7erm 時才在手機的 Tailscale App 開啟，用完關掉。
+- Android：開著 Tailscale 時，其他 App（例如 Discord）被卡住，請用 **App split tunneling**（應用程式分流）。在 Tailscale App 裡打開它，點右上角三個點，選 **Switch to including**。之後選單會變成 **Switch to excluding**。只勾選你的瀏覽器（例如 Chrome）。只有瀏覽器走 Tailscale，其他 App 維持一般網路。
