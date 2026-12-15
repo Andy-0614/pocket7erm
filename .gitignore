@@ -3,3 +3,6 @@ node_modules/
 .claude/temp/
 config.toml
 /gen/
+
+# Private notes, never published. / 個人筆記，不公開。
+/promotion-playbook.md

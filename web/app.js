@@ -13,7 +13,6 @@ const I18N = {
 		on: "開",
 		off: "關",
 		err_not_system_user: "這個帳號不存在於這台電腦",
-		add_name: "名字",
 		add_port: "端口",
 		add_user: "新增",
 		remove: "刪除",
@@ -52,7 +51,8 @@ const I18N = {
 		install_tailscale: "安裝 Tailscale",
 		installing: "安裝中…",
 		open_download: "開啟下載頁",
-		installed_hint: "安裝完成。用 Google 登入 Tailscale，登入完關掉它的視窗（不要結束系統匣圖示），手機也裝 Tailscale 並登入同帳號，再按遠端開關",
+		installed_hint:
+			"安裝完成。用 Google 登入 Tailscale，登入完關掉它的視窗（不要結束系統匣圖示），手機也裝 Tailscale 並登入同帳號，再按遠端開關",
 		err_winget_missing: "這台電腦沒有 winget，請改用下載頁",
 		err_install_failed: "安裝失敗，請改用下載頁",
 		err_tailscale_missing: "找不到 Tailscale，請先安裝並登入：tailscale.com/download",
@@ -60,7 +60,8 @@ const I18N = {
 		err_tailscale_needs_login: "Tailscale 還沒登入，請先用 Google 登入",
 		err_tailscale_serve_disabled: "已開啟網頁，請在那裡按啟用（只需一次），再按遠端開關",
 		err_tailscale_timeout: "Tailscale 沒有回應，請確認它已登入後再試",
-		err_tailscale_starting: "Tailscale 還在啟動，卡住的話請在系統匣右鍵 Tailscale 重新連線，再按遠端開關",
+		err_tailscale_starting:
+			"Tailscale 還在啟動，卡住的話請在系統匣右鍵 Tailscale 重新連線，再按遠端開關",
 		err_tailscale_serve_failed: "Tailscale 轉送設定失敗",
 		turning_on: "開啟中…",
 		err_tailscale_no_identity: "讀不到 Tailscale 帳號",
@@ -74,7 +75,8 @@ const I18N = {
 		err_save_failed: "存到設定檔失敗",
 		err_autostart_failed: "設定開機啟動失敗",
 		err_bad_language: "不支援的語言",
-		err_windows_other_user: "Windows 不能開其他帳號的終端機。請用該帳號登入 Windows 後再執行 pocket7erm",
+		err_windows_other_user:
+			"Windows 不能開其他帳號的終端機。請用該帳號登入 Windows 後再執行 pocket7erm",
 		err_too_many_shells: "同時開的終端機太多了，請先關掉幾個",
 		err_generic: "發生錯誤：{code}",
 	},
@@ -85,7 +87,6 @@ const I18N = {
 		on: "ON",
 		off: "OFF",
 		err_not_system_user: "This account does not exist on this computer",
-		add_name: "Name",
 		add_port: "Port",
 		add_user: "Add",
 		remove: "Remove",
@@ -124,15 +125,19 @@ const I18N = {
 		install_tailscale: "Install Tailscale",
 		installing: "Installing…",
 		open_download: "Open download page",
-		installed_hint: "Installed. Sign in to Tailscale with Google, close its window but keep the tray icon, install Tailscale on your phone with the same account, then press the Remote switch",
+		installed_hint:
+			"Installed. Sign in to Tailscale with Google, close its window but keep the tray icon, install Tailscale on your phone with the same account, then press the Remote switch",
 		err_winget_missing: "winget is not available on this PC, use the download page",
 		err_install_failed: "Install failed, use the download page",
-		err_tailscale_missing: "Tailscale not found. Install it and sign in: tailscale.com/download",
+		err_tailscale_missing:
+			"Tailscale not found. Install it and sign in: tailscale.com/download",
 		err_tailscale_not_running: "Tailscale is not running. Sign in first",
 		err_tailscale_needs_login: "Tailscale is not signed in. Sign in with Google first",
-		err_tailscale_serve_disabled: "A web page opened. Press Enable there (one time only), then press the Remote switch",
+		err_tailscale_serve_disabled:
+			"A web page opened. Press Enable there (one time only), then press the Remote switch",
 		err_tailscale_timeout: "Tailscale did not respond. Make sure it is signed in and try again",
-		err_tailscale_starting: "Tailscale is still starting. If it stays stuck, reconnect it from the tray icon, then press the Remote switch",
+		err_tailscale_starting:
+			"Tailscale is still starting. If it stays stuck, reconnect it from the tray icon, then press the Remote switch",
 		err_tailscale_serve_failed: "Could not set up Tailscale serving",
 		turning_on: "Turning on…",
 		err_tailscale_no_identity: "Could not read the Tailscale account",
@@ -142,11 +147,13 @@ const I18N = {
 		err_bad_port: "Port must be between 1 and 65535",
 		err_reserved_port: "That port is used by the app itself, pick another",
 		err_last_user: "At least one user must remain",
-		err_config_broken: "The config file has a problem. Settings cannot change until it is fixed",
+		err_config_broken:
+			"The config file has a problem. Settings cannot change until it is fixed",
 		err_save_failed: "Could not save the config file",
 		err_autostart_failed: "Could not change start at login",
 		err_bad_language: "Unsupported language",
-		err_windows_other_user: "Windows cannot open a terminal for another account. Sign in to Windows as that account and run pocket7erm there",
+		err_windows_other_user:
+			"Windows cannot open a terminal for another account. Sign in to Windows as that account and run pocket7erm there",
 		err_too_many_shells: "Too many terminals are open. Close a few first",
 		err_generic: "Something went wrong: {code}",
 	},
@@ -163,7 +170,10 @@ function resolveLanguage(setting) {
 	if (setting === "zh-tw" || setting === "en") {
 		return setting;
 	}
-	return (navigator.language || "").toLowerCase().startsWith("zh") ? "zh-tw" : "en";
+	if ((navigator.language || "").toLowerCase().startsWith("zh")) {
+		return "zh-tw";
+	}
+	return "en";
 }
 
 function t(key, values) {
@@ -175,7 +185,10 @@ function t(key, values) {
 }
 
 function applyStaticText() {
-	document.documentElement.lang = lang === "zh-tw" ? "zh-TW" : "en";
+	document.documentElement.lang = "en";
+	if (lang === "zh-tw") {
+		document.documentElement.lang = "zh-TW";
+	}
 	for (const element of document.querySelectorAll("[data-i18n]")) {
 		if (element.dataset.armed === "true") {
 			continue;
@@ -234,7 +247,11 @@ async function call(command, args, button) {
 
 function setSwitch(buttonId, stateId, on) {
 	$(buttonId).setAttribute("aria-checked", String(on));
-	$(stateId).textContent = t(on ? "on" : "off");
+	let stateKey = "off";
+	if (on) {
+		stateKey = "on";
+	}
+	$(stateId).textContent = t(stateKey);
 }
 
 function renderUsers(state) {
@@ -257,7 +274,14 @@ function renderUsers(state) {
 		port.className = "port";
 		// Green: traffic goes to this user. Orange: nothing is listening on that port.
 		// 綠色：流量正轉給這位使用者。橘色：那個端口沒有程式在監聽。
-		port.dataset.state = active && state.enabled ? (state.target_listening ? "on" : "idle") : "off";
+		let portState = "off";
+		if (active && state.enabled) {
+			portState = "idle";
+			if (state.target_listening) {
+				portState = "on";
+			}
+		}
+		port.dataset.state = portState;
 		port.textContent = ":" + user.target_port;
 		pick.append(name, port);
 		pick.addEventListener("click", () => onPick(user.name, pick));
@@ -306,7 +330,11 @@ function render(state) {
 	view = state;
 	lang = resolveLanguage(state.language);
 	applyStaticText();
-	$("lang-select").value = state.language === "zh-tw" || state.language === "en" ? state.language : "auto";
+	let languageChoice = "auto";
+	if (state.language === "zh-tw" || state.language === "en") {
+		languageChoice = state.language;
+	}
+	$("lang-select").value = languageChoice;
 
 	const errorBox = $("error");
 	errorBox.hidden = !state.error;
@@ -317,13 +345,6 @@ function render(state) {
 	}
 
 	setSwitch("toggle", "toggle-state", state.enabled);
-	let port = null;
-	for (const user of state.users) {
-		if (user.name === state.current_user) {
-			port = user.target_port;
-		}
-	}
-
 	renderUsers(state);
 	fillSystemUsers(state);
 	// 終端機跟著選中的使用者走：換人只是換顯示哪一個 shell
@@ -353,7 +374,7 @@ async function fillSystemUsers(state) {
 	if (systemUsers === null) {
 		try {
 			systemUsers = await invoke("list_system_users");
-		} catch (error) {
+		} catch {
 			systemUsers = [];
 		}
 	}
@@ -380,7 +401,7 @@ async function fillSystemUsers(state) {
 // ---------- 其他按鈕 ----------
 
 $("toggle").addEventListener("click", () =>
-	call("set_enabled", { enabled: !(view && view.enabled) }, $("toggle"))
+	call("set_enabled", { enabled: !(view && view.enabled) }, $("toggle")),
 );
 
 $("add-form").addEventListener("submit", async (event) => {
@@ -395,7 +416,7 @@ $("add-form").addEventListener("submit", async (event) => {
 });
 
 $("autostart").addEventListener("click", () =>
-	call("set_autostart", { enabled: !(view && view.autostart) }, $("autostart"))
+	call("set_autostart", { enabled: !(view && view.autostart) }, $("autostart")),
 );
 $("open-config").addEventListener("click", () => call("open_config_file", {}, $("open-config")));
 
@@ -421,7 +442,10 @@ let lastRemote = null;
 
 // Window buttons. The close button only hides the window to the tray (see CloseRequested in lib.rs).
 // 視窗按鈕。關閉鈕只是把視窗收進系統匣（見 lib.rs 的 CloseRequested）。
-const appWindow = window.__TAURI__.window ? window.__TAURI__.window.getCurrentWindow() : null;
+let appWindow = null;
+if (window.__TAURI__.window) {
+	appWindow = window.__TAURI__.window.getCurrentWindow();
+}
 if (appWindow) {
 	$("win-min").addEventListener("click", () => appWindow.minimize());
 	$("win-max").addEventListener("click", () => appWindow.toggleMaximize());
@@ -432,7 +456,11 @@ $("remote").addEventListener("click", async () => {
 	const on = $("remote").getAttribute("aria-checked") !== "true";
 	// Show progress at once, the backend can take several seconds.
 	// 立刻顯示進度，後端可能要好幾秒。
-	showMessage(on ? t("turning_on") : "");
+	if (on) {
+		showMessage(t("turning_on"));
+	} else {
+		showMessage("");
+	}
 	$("remote").disabled = true;
 	try {
 		renderRemote(await invoke("remote_set", { enabled: on }));
@@ -458,15 +486,19 @@ $("remote-install").addEventListener("click", async () => {
 		button.textContent = t("install_tailscale");
 	}
 });
-$("remote-download").addEventListener("click", () => invoke("remote_open_download").catch(() => {}));
+$("remote-download").addEventListener("click", () =>
+	invoke("remote_open_download").catch(() => {}),
+);
 $("remote-copy").addEventListener("click", () => {
 	navigator.clipboard.writeText(remoteUrl).catch(() => {});
 });
-invoke("remote_status").then(renderRemote).catch(() => {});
+invoke("remote_status")
+	.then(renderRemote)
+	.catch(() => {});
 // Applies to shells opened from now on; expired commands are dropped when one opens.
 // 之後新開的 shell 才套用；過期的指令在開 shell 時清掉。
 $("history-select").addEventListener("change", (event) =>
-	call("set_history_days", { days: Number(event.target.value) })
+	call("set_history_days", { days: Number(event.target.value) }),
 );
 // Change the forwarding port from the sidebar or the busy-port banner. 從側邊欄或撞埠橫幅改轉發端口。
 async function applyPort(value) {
@@ -489,7 +521,9 @@ $("error-port-form").addEventListener("submit", (event) => {
 $("error-port-auto").addEventListener("click", () => {
 	applyPort(49152 + Math.floor(Math.random() * 16000));
 });
-$("lang-select").addEventListener("change", (event) => call("set_language", { code: event.target.value }));
+$("lang-select").addEventListener("change", (event) =>
+	call("set_language", { code: event.target.value }),
+);
 
 // ---------- 終端機 ----------
 
@@ -650,7 +684,12 @@ function createSession(name) {
 
 	const channel = new Channel();
 	channel.onmessage = (data) => {
-		const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : Uint8Array.from(data);
+		let bytes;
+		if (data instanceof ArrayBuffer) {
+			bytes = new Uint8Array(data);
+		} else {
+			bytes = Uint8Array.from(data);
+		}
 		if (bytes.length === 0) {
 			session.ended = true;
 			term.write("\r\n" + t("terminal_ended") + "\r\n");
@@ -660,7 +699,12 @@ function createSession(name) {
 	};
 	// The shell runs as the selected user, which is this session's user.
 	// shell 以選中的使用者身分執行，也就是這個 session 的使用者。
-	invoke("terminal_open", { user: session.name, cols: term.cols, rows: term.rows, onData: channel })
+	invoke("terminal_open", {
+		user: session.name,
+		cols: term.cols,
+		rows: term.rows,
+		onData: channel,
+	})
 		.then((id) => {
 			session.id = id;
 			// 開窗第一步先問「我是誰、在哪」。pwsh 的 pwd 與 bash 的 pwd 都能用
@@ -684,7 +728,9 @@ function createSession(name) {
 	});
 	term.onResize(() => {
 		if (session.id !== null) {
-			invoke("terminal_resize", { id: session.id, cols: term.cols, rows: term.rows }).catch(() => {});
+			invoke("terminal_resize", { id: session.id, cols: term.cols, rows: term.rows }).catch(
+				() => {},
+			);
 		}
 	});
 	return session;
@@ -800,7 +846,7 @@ document.addEventListener("visibilitychange", autoOpenTerminal);
 setInterval(async () => {
 	try {
 		render(await invoke("get_view"));
-	} catch (error) {
+	} catch {
 		/* 下一輪再試 */
 	}
 }, 3000);

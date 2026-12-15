@@ -8,14 +8,14 @@ Tech stack: Rust 1.96, Tauri 2, tokio, axum 0.8, portable-pty, xterm.js 6, plain
 
 Layout (see `CONTRIBUTING.md` for the rules):
 
-| Path | What it holds |
-| --- | --- |
+| Path        | What it holds                                                                                                               |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `src/core/` | Logic only, no window or Tauri code: config, state, shells (`terminal`, `hub`), history, Tailscale and remote access checks |
-| `src/ui/` | Window, tray, Tauri commands, and the local HTTP server for the phone page |
-| `web/` | The window and the phone page (HTML, CSS, JavaScript, fonts, brand files) |
-| `assets/` | Source files of the app icon |
-| `icons/` | App icons in every size and format |
-| `docs/` | Guides: install, remote access, this page |
+| `src/ui/`   | Window, tray, Tauri commands, and the local HTTP server for the phone page                                                  |
+| `web/`      | The window and the phone page (HTML, CSS, JavaScript, fonts, brand files)                                                   |
+| `assets/`   | Source files of the app icon                                                                                                |
+| `icons/`    | App icons in every size and format                                                                                          |
+| `docs/`     | Guides: install, remote access, this page                                                                                   |
 
 How it works:
 
@@ -31,14 +31,14 @@ How it works:
 
 結構（規則見 `CONTRIBUTING.md`）：
 
-| 路徑 | 內容 |
-| --- | --- |
+| 路徑        | 內容                                                                                                          |
+| ----------- | ------------------------------------------------------------------------------------------------------------- |
 | `src/core/` | 只放邏輯，沒有視窗與 Tauri 程式碼：設定、狀態、shell（`terminal`、`hub`）、指令紀錄、Tailscale 與遠端連線檢查 |
-| `src/ui/` | 視窗、系統匣、Tauri 指令，以及給手機頁面用的本機 HTTP 伺服器 |
-| `web/` | 視窗與手機頁面（HTML、CSS、JavaScript、字體、品牌檔） |
-| `assets/` | App 圖示的原始檔 |
-| `icons/` | 各尺寸與格式的 App 圖示 |
-| `docs/` | 說明文件：安裝、遠端連線、本頁 |
+| `src/ui/`   | 視窗、系統匣、Tauri 指令，以及給手機頁面用的本機 HTTP 伺服器                                                  |
+| `web/`      | 視窗與手機頁面（HTML、CSS、JavaScript、字體、品牌檔）                                                         |
+| `assets/`   | App 圖示的原始檔                                                                                              |
+| `icons/`    | 各尺寸與格式的 App 圖示                                                                                       |
+| `docs/`     | 說明文件：安裝、遠端連線、本頁                                                                                |
 
 運作方式：
 

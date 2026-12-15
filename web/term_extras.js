@@ -13,10 +13,22 @@ window.TermExtras = (function () {
 		foreground: "#f4e9ee",
 		cursor: "#ffb3c6",
 		selectionBackground: "#5a4a6a",
-		black: "#2f2738", red: "#ff9aa2", green: "#b5ead7", yellow: "#ffe5b4",
-		blue: "#a0c4ff", magenta: "#e0b0ff", cyan: "#9bf6ff", white: "#f4e9ee",
-		brightBlack: "#786c82", brightRed: "#ffb3ba", brightGreen: "#c9f5e3", brightYellow: "#fff1cf",
-		brightBlue: "#bdd5ff", brightMagenta: "#ecc9ff", brightCyan: "#c1fbff", brightWhite: "#ffffff",
+		black: "#2f2738",
+		red: "#ff9aa2",
+		green: "#b5ead7",
+		yellow: "#ffe5b4",
+		blue: "#a0c4ff",
+		magenta: "#e0b0ff",
+		cyan: "#9bf6ff",
+		white: "#f4e9ee",
+		brightBlack: "#786c82",
+		brightRed: "#ffb3ba",
+		brightGreen: "#c9f5e3",
+		brightYellow: "#fff1cf",
+		brightBlue: "#bdd5ff",
+		brightMagenta: "#ecc9ff",
+		brightCyan: "#c1fbff",
+		brightWhite: "#ffffff",
 	};
 	const SIZE_KEY = "term_font_size";
 	const MIN_SIZE = 8;
@@ -30,44 +42,85 @@ window.TermExtras = (function () {
 		{ label: "Ctrl", type: "mod", mod: "ctrl" },
 		{ label: "Alt", type: "mod", mod: "alt" },
 		{ label: "Fn", type: "mod", mod: "fn" },
-		{ label: "Left", type: "csi", number: "1", final: "D", icon: "\u2190", fn: { number: "1", final: "H" } },
-		{ label: "Right", type: "csi", number: "1", final: "C", icon: "\u2192", fn: { number: "1", final: "F" } },
-		{ label: "Up", type: "csi", number: "1", final: "A", icon: "\u2191", fn: { number: "5", final: "~" } },
-		{ label: "Down", type: "csi", number: "1", final: "B", icon: "\u2193", fn: { number: "6", final: "~" } },
+		{
+			label: "Left",
+			type: "csi",
+			number: "1",
+			final: "D",
+			icon: "\u2190",
+			fn: { number: "1", final: "H" },
+		},
+		{
+			label: "Right",
+			type: "csi",
+			number: "1",
+			final: "C",
+			icon: "\u2192",
+			fn: { number: "1", final: "F" },
+		},
+		{
+			label: "Up",
+			type: "csi",
+			number: "1",
+			final: "A",
+			icon: "\u2191",
+			fn: { number: "5", final: "~" },
+		},
+		{
+			label: "Down",
+			type: "csi",
+			number: "1",
+			final: "B",
+			icon: "\u2193",
+			fn: { number: "6", final: "~" },
+		},
 	];
 
 	// Fn 按住時，數字鍵變功能鍵：1 到 9 是 F1 到 F9，0 是 F10，- 是 F11，= 是 F12
 	const FN_KEYS = {
-		"1": "\x1bOP",
-		"2": "\x1bOQ",
-		"3": "\x1bOR",
-		"4": "\x1bOS",
-		"5": "\x1b[15~",
-		"6": "\x1b[17~",
-		"7": "\x1b[18~",
-		"8": "\x1b[19~",
-		"9": "\x1b[20~",
-		"0": "\x1b[21~",
+		1: "\x1bOP",
+		2: "\x1bOQ",
+		3: "\x1bOR",
+		4: "\x1bOS",
+		5: "\x1b[15~",
+		6: "\x1b[17~",
+		7: "\x1b[18~",
+		8: "\x1b[19~",
+		9: "\x1b[20~",
+		0: "\x1b[21~",
 		"-": "\x1b[23~",
 		"=": "\x1b[24~",
 	};
 
 	/** xterm 的修飾鍵代碼：1 + Alt(2) + Ctrl(4)。Ctrl+Alt 是 7，Ctrl 是 5，Alt 是 3。 */
 	function modifierCode(ctrl, alt) {
-		return 1 + (alt ? 2 : 0) + (ctrl ? 4 : 0);
+		let code = 1;
+		if (alt) {
+			code = code + 2;
+		}
+		if (ctrl) {
+			code = code + 4;
+		}
+		return code;
 	}
 
 	/** 方向鍵等 CSI 鍵的序列。沒有修飾鍵時用最短寫法（ESC [ A），有修飾鍵加 1;代碼。 */
 	function csiSequence(key, ctrl, alt) {
 		if (!ctrl && !alt) {
-			return key.number === "1" ? "\x1b[" + key.final : "\x1b[" + key.number + key.final;
+			if (key.number === "1") {
+				return "\x1b[" + key.final;
+			}
+			return "\x1b[" + key.number + key.final;
 		}
 		return "\x1b[" + key.number + ";" + modifierCode(ctrl, alt) + key.final;
 	}
 
 	function loadSize(fallback) {
 		const saved = Number(localStorage.getItem(SIZE_KEY));
-		return saved >= MIN_SIZE && saved <= MAX_SIZE ? saved : fallback;
+		if (saved >= MIN_SIZE && saved <= MAX_SIZE) {
+			return saved;
+		}
+		return fallback;
 	}
 
 	/** Ctrl 加一個字元：a 到 z 變成 0x01 到 0x1a，其他常見符號照 ASCII 規則。 */
@@ -159,7 +212,10 @@ window.TermExtras = (function () {
 			} else if (key.type === "csi") {
 				button.addEventListener("click", () => {
 					// Fn 加方向鍵：左 Home、右 End、上 PgUp、下 PgDn
-					const target = state.fn ? key.fn : key;
+					let target = key;
+					if (state.fn) {
+						target = key.fn;
+					}
 					options.send(csiSequence(target, state.ctrl, state.alt));
 					clearMods();
 					term.focus();
@@ -221,19 +277,22 @@ window.TermExtras = (function () {
 					options.scroller.scrollLeft -= event.clientX - previous.x;
 				}
 				const lineHeight = Math.max(element.clientHeight / term.rows, 1);
-				if (options.scroller && Math.abs(event.clientX - previous.x) > Math.abs(event.clientY - previous.y)) {
+				if (
+					options.scroller &&
+					Math.abs(event.clientX - previous.x) > Math.abs(event.clientY - previous.y)
+				) {
 					return;
 				}
 				let moveY = event.clientY - previous.y;
-					if (options.scroller) {
-						// The grid can be taller than the screen (keyboard open): pan it first, and only
-						// the part left over at the edge scrolls the history.
-						// 格子可能比螢幕高（鍵盤開著）：先平移格子，到邊界剩下的才捲歷史。
-						const before = options.scroller.scrollTop;
-						options.scroller.scrollTop = before - moveY;
-						moveY -= before - options.scroller.scrollTop;
-					}
-					dragRest += moveY;
+				if (options.scroller) {
+					// The grid can be taller than the screen (keyboard open): pan it first, and only
+					// the part left over at the edge scrolls the history.
+					// 格子可能比螢幕高（鍵盤開著）：先平移格子，到邊界剩下的才捲歷史。
+					const before = options.scroller.scrollTop;
+					options.scroller.scrollTop = before - moveY;
+					moveY -= before - options.scroller.scrollTop;
+				}
+				dragRest += moveY;
 				const lines = Math.trunc(dragRest / lineHeight);
 				if (lines !== 0) {
 					term.scrollLines(-lines);
@@ -249,12 +308,22 @@ window.TermExtras = (function () {
 			(event) => {
 				if (event.ctrlKey) {
 					event.preventDefault();
-					setSize(term.options.fontSize + (event.deltaY < 0 ? 1 : -1));
+					let step = -1;
+					if (event.deltaY < 0) {
+						step = 1;
+					}
+					setSize(term.options.fontSize + step);
 				}
 			},
-			{ passive: false }
+			{ passive: false },
 		);
 	}
 
-	return { attach: attach, loadSize: loadSize, csiSequence: csiSequence, fontFamily: FONT_FAMILY, theme: THEME };
+	return {
+		attach: attach,
+		loadSize: loadSize,
+		csiSequence: csiSequence,
+		fontFamily: FONT_FAMILY,
+		theme: THEME,
+	};
 })();

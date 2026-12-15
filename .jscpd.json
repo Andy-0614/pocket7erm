@@ -1,0 +1,10 @@
+{
+  "path": ["web", "src"],
+  "format": ["javascript", "css", "markup", "rust"],
+  "ignore": ["**/vendor/**", "**/node_modules/**", "**/target/**"],
+  "minLines": 6,
+  "minTokens": 60,
+  "threshold": 3,
+  "reporters": ["console"],
+  "gitignore": true
+}

@@ -1,178 +1,420 @@
-<!DOCTYPE html>
+<!doctype html>
 <!-- html5 + vanilla js + xterm.js 6 + Tauri 2 WebView (verified 2026-12) -->
 <!-- Layout: top bar (menu, logo, power), user tabs, terminal fills the window, settings in a left sidebar. -->
 <!-- 版面：頂端列（選單、logo、電源）、使用者分頁、終端機佔滿視窗、設定放左側邊欄。 -->
 <html lang="zh-TW">
-<head>
-	<meta charset="utf-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-	<title data-i18n="app_title">pocket7erm</title>
-	<link rel="stylesheet" href="/vendor/xterm.css">
-	<link rel="stylesheet" href="/app.css">
-</head>
-<body>
-	<div class="shell">
-	<div id="error" class="banner" role="alert" hidden>
-		<span id="error-text"></span>
-		<!-- Shown only when the forwarding port is busy: pick another without a restart. 只在轉發端口被占用時顯示：直接換埠，不用重啟。 -->
-		<form id="error-port-form" class="port-form" hidden>
-			<input id="error-port" type="number" min="1" max="65535" required data-i18n-label="port_label">
-			<button type="submit" data-i18n="port_apply">Apply</button>
-			<button id="error-port-auto" type="button" data-i18n="port_auto">Pick free</button>
-		</form>
-	</div>
-
-	<!-- The whole bar drags the window; each child needs the attribute too. 整條可拖曳視窗；每個子元素也要加屬性。 -->
-	<header class="top" data-tauri-drag-region>
-		<button id="menu-open" class="icon-button" type="button" data-i18n-label="settings" aria-expanded="false" aria-controls="sidebar">
-			<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>
-		</button>
-		<!-- Logo: the handwritten SVG (white, traced from the author's own handwriting). 手寫字 SVG（白色，由作者自己的手寫描出）。 -->
-		<h1 id="logo" data-tauri-drag-region><img src="/brand/logo_white.svg" alt="pocket7erm" draggable="false"></h1>
-		<span class="drag-fill" data-tauri-drag-region></span>
-		<!-- Our own window buttons: the system title bar is turned off. 自己的視窗按鈕：系統標題列已關閉。 -->
-		<div class="window-buttons">
-			<button id="win-min" class="icon-button" type="button" data-i18n-label="win_minimize"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
-			<button id="win-max" class="icon-button" type="button" data-i18n-label="win_maximize"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="5" y="5" rx="2"/></svg></button>
-			<button id="win-close" class="icon-button" type="button" data-i18n-label="win_close"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
-		</div>
-	</header>
-
-	<nav class="tabs">
-		<div id="users" class="tab-list" role="tablist"></div>
-		<button id="add-open" class="icon-button" type="button" data-i18n-label="add_user" aria-expanded="false" aria-controls="add-form">
-			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-		</button>
-	</nav>
-
-	<form id="add-form" class="pop" autocomplete="off" hidden>
-		<select id="add-name" required data-i18n-label="add_name"></select>
-		<input id="add-port" type="number" min="1" max="65535" required data-i18n-placeholder="add_port" data-i18n-label="add_port">
-		<button type="submit" class="primary" data-i18n="add_user">Add</button>
-	</form>
-
-	<main class="stage">
-		<div id="terminal-empty" class="empty">
-			<svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
-			<p class="hint" data-i18n="terminal_hint">Click a user tab above to open that user's terminal.</p>
-		</div>
-		<div id="terminal-wrap" hidden>
-			<div id="terminal"></div>
-			<div class="termbar">
-				<p id="terminal-user" class="muted"></p>
-			</div>
-			<div class="keys" id="keys" hidden></div>
-		</div>
-	</main>
-
-	<p id="message" class="message" role="status" aria-live="polite"></p>
-
-	</div>
-	<aside id="sidebar" class="sidebar" aria-label="Settings" hidden>
-		<div class="side-head">
-			<button id="menu-close" class="icon-button" type="button" data-i18n-label="cancel">
-				<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>
-			</button>
-		</div>
-
-		<!-- Master switch for forwarding. 轉發的總開關。 -->
-		<button id="toggle" class="side-row switch-row" type="button" role="switch" aria-checked="false">
-			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>
-			<span class="side-text"><span class="side-label" data-i18n="forward">Forwarding</span><span class="side-desc" data-i18n="forward_desc"></span></span>
-			<span class="switch-state" id="toggle-state"></span>
-		</button>
-
-		<div class="side-item">
-			<button class="side-row" type="button" aria-expanded="false" aria-controls="panel-language">
-				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
-				<span class="side-label" data-i18n="language">Language</span>
-				<svg class="chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-			</button>
-			<div id="panel-language" class="side-panel" hidden>
-				<select id="lang-select" data-i18n-label="language">
-					<option value="auto" data-i18n="lang_auto">Auto</option>
-					<option value="zh-tw">繁體中文</option>
-					<option value="en">English</option>
-				</select>
-			</div>
-		</div>
-
-		<button id="autostart" class="side-row switch-row" type="button" role="switch" aria-checked="false">
-			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" x2="3" y1="12" y2="12"/></svg>
-			<span class="side-text"><span class="side-label" data-i18n="autostart">Start at login</span><span class="side-desc" data-i18n="autostart_desc"></span></span>
-			<span class="switch-state" id="autostart-state"></span>
-		</button>
-
-		<!-- Command history: how long typed commands are remembered. 指令紀錄：下過的指令記多久。 -->
-		<div class="side-item">
-			<button class="side-row" type="button" aria-expanded="false" aria-controls="panel-history">
-				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-				<span class="side-text"><span class="side-label" data-i18n="history_title">Command history</span><span class="side-desc" data-i18n="history_desc"></span></span>
-				<svg class="chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-			</button>
-			<div id="panel-history" class="side-panel" hidden>
-				<select id="history-select" data-i18n-label="history_title">
-					<option value="0" data-i18n="history_0">Off</option>
-					<option value="1" data-i18n="history_1">1 day</option>
-					<option value="3" data-i18n="history_3">3 days</option>
-					<option value="7" data-i18n="history_7">7 days</option>
-					<option value="30" data-i18n="history_30">30 days</option>
-				</select>
-			</div>
-		</div>
-
-		<!-- Forwarding port: change it here, it rebinds at once. 轉發端口：在這裡改，立刻重新綁定。 -->
-		<div class="side-item">
-			<button class="side-row" type="button" aria-expanded="false" aria-controls="panel-port">
-				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></svg>
-				<span class="side-text"><span class="side-label" data-i18n="port_title">Forwarding port</span><span class="side-desc" data-i18n="port_desc"></span></span>
-				<svg class="chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-			</button>
-			<div id="panel-port" class="side-panel" hidden>
-				<form id="port-form" class="port-form">
-					<input id="port-input" type="number" min="1" max="65535" required data-i18n-label="port_label">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<title data-i18n="app_title">pocket7erm</title>
+		<link rel="stylesheet" href="/vendor/xterm.css" />
+		<link rel="stylesheet" href="/app.css" />
+	</head>
+	<body>
+		<div class="shell">
+			<div id="error" class="banner" role="alert" hidden>
+				<span id="error-text"></span>
+				<!-- Shown only when the forwarding port is busy: pick another without a restart. 只在轉發端口被占用時顯示：直接換埠，不用重啟。 -->
+				<form id="error-port-form" class="port-form" hidden>
+					<input
+						id="error-port"
+						type="number"
+						min="1"
+						max="65535"
+						required
+						data-i18n-label="port_label"
+					/>
 					<button type="submit" data-i18n="port_apply">Apply</button>
+					<button id="error-port-auto" type="button" data-i18n="port_auto">
+						Pick free
+					</button>
 				</form>
 			</div>
-		</div>
 
-		<!-- Remote: off by default; link and QR appear only while on. 遠端：預設關閉，開啟後才出現連結與 QR。 -->
-		<button id="remote" class="side-row switch-row" type="button" role="switch" aria-checked="false">
-			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>
-			<span class="side-text"><span class="side-label" data-i18n="remote">Remote</span><span class="side-desc" data-i18n="remote_desc"></span></span>
-			<span class="switch-state" id="remote-state"></span>
-		</button>
-		<div id="remote-panel" class="side-panel" hidden>
-			<!-- Shown only while Tailscale is missing. 只在沒裝 Tailscale 時顯示。 -->
-			<div id="remote-install-box" class="side-panel-group" hidden>
-				<button id="remote-install" class="quiet" type="button" data-i18n="install_tailscale">Install Tailscale</button>
-				<button id="remote-download" class="quiet" type="button" data-i18n="open_download">Open download page</button>
-			</div>
-			<!-- Shown only while the remote page is on. 只在遠端開啟時顯示。 -->
-			<div id="remote-live-box" class="side-panel-group" hidden>
-				<div id="remote-qr" class="qr" role="img" aria-label="QR"></div>
-				<p id="remote-url" class="muted url"></p>
-				<button id="remote-copy" class="quiet" type="button" data-i18n="copy_link">Copy link</button>
-			</div>
-		</div>
+			<!-- The whole bar drags the window; each child needs the attribute too. 整條可拖曳視窗；每個子元素也要加屬性。 -->
+			<header class="top" data-tauri-drag-region>
+				<button
+					id="menu-open"
+					class="icon-button"
+					type="button"
+					data-i18n-label="settings"
+					aria-expanded="false"
+					aria-controls="sidebar"
+				>
+					<svg class="icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+						<path d="M4 6h16" />
+						<path d="M4 12h16" />
+						<path d="M4 18h16" />
+					</svg>
+				</button>
+				<!-- Logo: the handwritten SVG (white, traced from the author's own handwriting). 手寫字 SVG（白色，由作者自己的手寫描出）。 -->
+				<h1 id="logo" data-tauri-drag-region>
+					<img src="/brand/logo_white.svg" alt="pocket7erm" draggable="false" />
+				</h1>
+				<span class="drag-fill" data-tauri-drag-region></span>
+				<!-- Our own window buttons: the system title bar is turned off. 自己的視窗按鈕：系統標題列已關閉。 -->
+				<div class="window-buttons">
+					<button
+						id="win-min"
+						class="icon-button"
+						type="button"
+						data-i18n-label="win_minimize"
+					>
+						<svg
+							class="icon"
+							viewBox="0 0 24 24"
+							width="16"
+							height="16"
+							aria-hidden="true"
+						>
+							<path d="M5 12h14" />
+						</svg>
+					</button>
+					<button
+						id="win-max"
+						class="icon-button"
+						type="button"
+						data-i18n-label="win_maximize"
+					>
+						<svg
+							class="icon"
+							viewBox="0 0 24 24"
+							width="16"
+							height="16"
+							aria-hidden="true"
+						>
+							<rect width="14" height="14" x="5" y="5" rx="2" />
+						</svg>
+					</button>
+					<button
+						id="win-close"
+						class="icon-button"
+						type="button"
+						data-i18n-label="win_close"
+					>
+						<svg
+							class="icon"
+							viewBox="0 0 24 24"
+							width="16"
+							height="16"
+							aria-hidden="true"
+						>
+							<path d="M18 6 6 18" />
+							<path d="m6 6 12 12" />
+						</svg>
+					</button>
+				</div>
+			</header>
 
-		<div class="side-item">
-			<button class="side-row" type="button" aria-expanded="false" aria-controls="panel-config">
-				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
-				<span class="side-label" data-i18n="config_title">Config file</span>
-				<svg class="chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+			<nav class="tabs">
+				<div id="users" class="tab-list" role="tablist"></div>
+				<button
+					id="add-open"
+					class="icon-button"
+					type="button"
+					data-i18n-label="add_user"
+					aria-expanded="false"
+					aria-controls="add-form"
+				>
+					<svg class="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+						<path d="M5 12h14" />
+						<path d="M12 5v14" />
+					</svg>
+				</button>
+			</nav>
+
+			<form id="add-form" class="pop" autocomplete="off" hidden>
+				<select id="add-name" required data-i18n-label="add_name"></select>
+				<input
+					id="add-port"
+					type="number"
+					min="1"
+					max="65535"
+					required
+					data-i18n-placeholder="add_port"
+					data-i18n-label="add_port"
+				/>
+				<button type="submit" class="primary" data-i18n="add_user">Add</button>
+			</form>
+
+			<main class="stage">
+				<div id="terminal-empty" class="empty">
+					<svg
+						viewBox="0 0 24 24"
+						width="40"
+						height="40"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<polyline points="4 17 10 11 4 5" />
+						<line x1="12" x2="20" y1="19" y2="19" />
+					</svg>
+					<p class="hint" data-i18n="terminal_hint">
+						Click a user tab above to open that user's terminal.
+					</p>
+				</div>
+				<div id="terminal-wrap" hidden>
+					<div id="terminal"></div>
+					<div class="termbar">
+						<p id="terminal-user" class="muted"></p>
+					</div>
+					<div class="keys" id="keys" hidden></div>
+				</div>
+			</main>
+
+			<p id="message" class="message" role="status" aria-live="polite"></p>
+		</div>
+		<aside id="sidebar" class="sidebar" aria-label="Settings" hidden>
+			<div class="side-head">
+				<button id="menu-close" class="icon-button" type="button" data-i18n-label="cancel">
+					<svg class="icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+						<path d="M4 6h16" />
+						<path d="M4 12h16" />
+						<path d="M4 18h16" />
+					</svg>
+				</button>
+			</div>
+
+			<!-- Master switch for forwarding. 轉發的總開關。 -->
+			<button
+				id="toggle"
+				class="side-row switch-row"
+				type="button"
+				role="switch"
+				aria-checked="false"
+			>
+				<svg class="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+					<path d="M12 2v10" />
+					<path d="M18.4 6.6a9 9 0 1 1-12.77.04" />
+				</svg>
+				<span class="side-text"
+					><span class="side-label" data-i18n="forward">Forwarding</span
+					><span class="side-desc" data-i18n="forward_desc"></span
+				></span>
+				<span class="switch-state" id="toggle-state"></span>
 			</button>
-			<div id="panel-config" class="side-panel" hidden>
-				<p id="config-path" class="muted url"></p>
-				<button id="open-config" class="quiet" type="button" data-i18n="open_config">Open config file</button>
-			</div>
-		</div>
-	</aside>
 
-	<script src="/vendor/xterm.js"></script>
-	<script src="/vendor/addon-fit.js"></script>
-	<script src="/term_extras.js"></script>
-	<script src="/app.js"></script>
-</body>
+			<div class="side-item">
+				<button
+					class="side-row"
+					type="button"
+					aria-expanded="false"
+					aria-controls="panel-language"
+				>
+					<svg class="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+						<circle cx="12" cy="12" r="10" />
+						<path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+						<path d="M2 12h20" />
+					</svg>
+					<span class="side-label" data-i18n="language">Language</span>
+					<svg
+						class="icon chevron"
+						viewBox="0 0 24 24"
+						width="16"
+						height="16"
+						aria-hidden="true"
+					>
+						<path d="m6 9 6 6 6-6" />
+					</svg>
+				</button>
+				<div id="panel-language" class="side-panel" hidden>
+					<select id="lang-select" data-i18n-label="language">
+						<option value="auto" data-i18n="lang_auto">Auto</option>
+						<option value="zh-tw">繁體中文</option>
+						<option value="en">English</option>
+					</select>
+				</div>
+			</div>
+
+			<button
+				id="autostart"
+				class="side-row switch-row"
+				type="button"
+				role="switch"
+				aria-checked="false"
+			>
+				<svg class="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+					<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+					<polyline points="10 17 15 12 10 7" />
+					<line x1="15" x2="3" y1="12" y2="12" />
+				</svg>
+				<span class="side-text"
+					><span class="side-label" data-i18n="autostart">Start at login</span
+					><span class="side-desc" data-i18n="autostart_desc"></span
+				></span>
+				<span class="switch-state" id="autostart-state"></span>
+			</button>
+
+			<!-- Command history: how long typed commands are remembered. 指令紀錄：下過的指令記多久。 -->
+			<div class="side-item">
+				<button
+					class="side-row"
+					type="button"
+					aria-expanded="false"
+					aria-controls="panel-history"
+				>
+					<svg class="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+						<circle cx="12" cy="12" r="10" />
+						<polyline points="12 6 12 12 16 14" />
+					</svg>
+					<span class="side-text"
+						><span class="side-label" data-i18n="history_title">Command history</span
+						><span class="side-desc" data-i18n="history_desc"></span
+					></span>
+					<svg
+						class="icon chevron"
+						viewBox="0 0 24 24"
+						width="16"
+						height="16"
+						aria-hidden="true"
+					>
+						<path d="m6 9 6 6 6-6" />
+					</svg>
+				</button>
+				<div id="panel-history" class="side-panel" hidden>
+					<select id="history-select" data-i18n-label="history_title">
+						<option value="0" data-i18n="history_0">Off</option>
+						<option value="1" data-i18n="history_1">1 day</option>
+						<option value="3" data-i18n="history_3">3 days</option>
+						<option value="7" data-i18n="history_7">7 days</option>
+						<option value="30" data-i18n="history_30">30 days</option>
+					</select>
+				</div>
+			</div>
+
+			<!-- Forwarding port: change it here, it rebinds at once. 轉發端口：在這裡改，立刻重新綁定。 -->
+			<div class="side-item">
+				<button
+					class="side-row"
+					type="button"
+					aria-expanded="false"
+					aria-controls="panel-port"
+				>
+					<svg class="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+						<rect width="20" height="8" x="2" y="2" rx="2" ry="2" />
+						<rect width="20" height="8" x="2" y="14" rx="2" ry="2" />
+						<line x1="6" x2="6.01" y1="6" y2="6" />
+						<line x1="6" x2="6.01" y1="18" y2="18" />
+					</svg>
+					<span class="side-text"
+						><span class="side-label" data-i18n="port_title">Forwarding port</span
+						><span class="side-desc" data-i18n="port_desc"></span
+					></span>
+					<svg
+						class="icon chevron"
+						viewBox="0 0 24 24"
+						width="16"
+						height="16"
+						aria-hidden="true"
+					>
+						<path d="m6 9 6 6 6-6" />
+					</svg>
+				</button>
+				<div id="panel-port" class="side-panel" hidden>
+					<form id="port-form" class="port-form">
+						<input
+							id="port-input"
+							type="number"
+							min="1"
+							max="65535"
+							required
+							data-i18n-label="port_label"
+						/>
+						<button type="submit" data-i18n="port_apply">Apply</button>
+					</form>
+				</div>
+			</div>
+
+			<!-- Remote: off by default; link and QR appear only while on. 遠端：預設關閉，開啟後才出現連結與 QR。 -->
+			<button
+				id="remote"
+				class="side-row switch-row"
+				type="button"
+				role="switch"
+				aria-checked="false"
+			>
+				<svg class="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+					<rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
+					<path d="M12 18h.01" />
+				</svg>
+				<span class="side-text"
+					><span class="side-label" data-i18n="remote">Remote</span
+					><span class="side-desc" data-i18n="remote_desc"></span
+				></span>
+				<span class="switch-state" id="remote-state"></span>
+			</button>
+			<div id="remote-panel" class="side-panel" hidden>
+				<!-- Shown only while Tailscale is missing. 只在沒裝 Tailscale 時顯示。 -->
+				<div id="remote-install-box" class="side-panel-group" hidden>
+					<button
+						id="remote-install"
+						class="quiet"
+						type="button"
+						data-i18n="install_tailscale"
+					>
+						Install Tailscale
+					</button>
+					<button
+						id="remote-download"
+						class="quiet"
+						type="button"
+						data-i18n="open_download"
+					>
+						Open download page
+					</button>
+				</div>
+				<!-- Shown only while the remote page is on. 只在遠端開啟時顯示。 -->
+				<div id="remote-live-box" class="side-panel-group" hidden>
+					<div id="remote-qr" class="qr" role="img" aria-label="QR"></div>
+					<p id="remote-url" class="muted url"></p>
+					<button id="remote-copy" class="quiet" type="button" data-i18n="copy_link">
+						Copy link
+					</button>
+				</div>
+			</div>
+
+			<div class="side-item">
+				<button
+					class="side-row"
+					type="button"
+					aria-expanded="false"
+					aria-controls="panel-config"
+				>
+					<svg class="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+						<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+						<path d="M14 2v4a2 2 0 0 0 2 2h4" />
+						<path d="M10 9H8" />
+						<path d="M16 13H8" />
+						<path d="M16 17H8" />
+					</svg>
+					<span class="side-label" data-i18n="config_title">Config file</span>
+					<svg
+						class="icon chevron"
+						viewBox="0 0 24 24"
+						width="16"
+						height="16"
+						aria-hidden="true"
+					>
+						<path d="m6 9 6 6 6-6" />
+					</svg>
+				</button>
+				<div id="panel-config" class="side-panel" hidden>
+					<p id="config-path" class="muted url"></p>
+					<button id="open-config" class="quiet" type="button" data-i18n="open_config">
+						Open config file
+					</button>
+				</div>
+			</div>
+		</aside>
+
+		<script src="/vendor/xterm.js"></script>
+		<script src="/vendor/addon-fit.js"></script>
+		<script src="/term_extras.js"></script>
+		<script src="/app.js"></script>
+	</body>
 </html>

@@ -4,9 +4,20 @@
 "use strict";
 
 // Two languages only. 只有兩種語系。
-const TEXT = navigator.language.toLowerCase().startsWith("zh")
-	? { loading: "連線中，同步畫面…", live: "已連線", ended: "shell 已結束", lost: "連線中斷，重新整理可重連" }
-	: { loading: "Connecting, syncing the screen…", live: "connected", ended: "shell ended", lost: "disconnected, reload to reconnect" };
+let TEXT = {
+	loading: "Connecting, syncing the screen…",
+	live: "connected",
+	ended: "shell ended",
+	lost: "disconnected, reload to reconnect",
+};
+if (navigator.language.toLowerCase().startsWith("zh")) {
+	TEXT = {
+		loading: "連線中，同步畫面…",
+		live: "已連線",
+		ended: "shell 已結束",
+		lost: "連線中斷，重新整理可重連",
+	};
+}
 
 const bar = document.getElementById("bar");
 const term = new Terminal({
@@ -66,10 +77,16 @@ function followCursor() {
 	const buffer = term.buffer.active;
 	const left = buffer.cursorX * cellWidth;
 	const top = buffer.cursorY * cellHeight;
-	if (left < scroller.scrollLeft || left + cellWidth > scroller.scrollLeft + scroller.clientWidth - 12) {
+	if (
+		left < scroller.scrollLeft ||
+		left + cellWidth > scroller.scrollLeft + scroller.clientWidth - 12
+	) {
 		scroller.scrollLeft = Math.max(0, left + cellWidth - scroller.clientWidth + 12);
 	}
-	if (top < scroller.scrollTop || top + cellHeight > scroller.scrollTop + scroller.clientHeight - 6) {
+	if (
+		top < scroller.scrollTop ||
+		top + cellHeight > scroller.scrollTop + scroller.clientHeight - 6
+	) {
 		scroller.scrollTop = Math.max(0, top + cellHeight - scroller.clientHeight + 6);
 	}
 }
@@ -98,7 +115,10 @@ const noFit = { fit: () => followCursor() };
 // While old output is replayed, the terminal answers old questions in it (cursor position, focus).
 // Those answers are stale: typed into the shell they show up as garbage and eat real keys.
 // 重播舊輸出時，終端機會回答裡面舊的詢問（游標位置、焦點）。這些回答已過期，送進 shell 會變亂碼並吃掉真正的按鍵。
-const AUTO_REPLY = /^\x1b\[(?:\d+;\d+R|[IO]|[?>]?[\d;]*c)$/;
+// Built from a variable: a regex literal with a raw escape character trips no-control-regex.
+// 用變數組出來：正規表示式字面值直接帶控制字元會被 no-control-regex 擋。
+const ESC = String.fromCharCode(27);
+const AUTO_REPLY = new RegExp("^" + ESC + "\\[(?:\\d+;\\d+R|[IO]|[?>]?[\\d;]*c)$");
 let replaying = false;
 let firstFrame = true;
 
@@ -106,7 +126,10 @@ let firstFrame = true;
 // 來回延遲，由頁面自己在同一條連線上量。
 let latency = "";
 function showBar() {
-	bar.textContent = latency ? `${TEXT.live} · ${latency}` : TEXT.live;
+	bar.textContent = TEXT.live;
+	if (latency) {
+		bar.textContent = `${TEXT.live} · ${latency}`;
+	}
 }
 function ping() {
 	if (socket.readyState === WebSocket.OPEN) {
@@ -170,7 +193,8 @@ TermExtras.attach({
 			socket.send(`i${keys}`);
 		}
 	},
-	ignoreInput: (data) => (loading && !AUTO_REPLY.test(data)) || (replaying && AUTO_REPLY.test(data)),
+	ignoreInput: (data) =>
+		(loading && !AUTO_REPLY.test(data)) || (replaying && AUTO_REPLY.test(data)),
 	keysEl: document.getElementById("keys"),
 	element: document.getElementById("term"),
 });

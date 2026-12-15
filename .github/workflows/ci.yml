@@ -39,3 +39,23 @@ jobs:
 
       - name: 測試
         run: cargo test
+
+  web:
+    # Front end and docs: format, lint, duplicate code, dead code (see CONTRIBUTING.md).
+    # 前端與文件：格式、lint、重複程式碼、死碼（見 CONTRIBUTING.md）。
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install tools / 安裝工具
+        run: pnpm install --frozen-lockfile
+
+      - name: Check / 檢查
+        run: pnpm check

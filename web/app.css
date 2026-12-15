@@ -1,8 +1,20 @@
 /* Plain CSS, soft plum dark with pastel accents, desktop-first: the terminal is the main thing and fills the window. */
+
 /* 純 CSS，柔和的梅子深色加粉彩點綴，桌面優先：終端機是主角，佔滿視窗。 */
+
 /* Fonts ship with the app (SIL OFL, see vendor/fonts). 字體隨程式一起發布（SIL OFL，見 vendor/fonts）。 */
-@font-face { font-family: "Annotation Mono"; src: url("/vendor/fonts/AnnotationMono-VF.ttf"); font-display: swap; }
-@font-face { font-family: "jf-openhuninn"; src: url("/vendor/fonts/jf-openhuninn-2.1.ttf"); font-display: swap; }
+@font-face {
+	font-family: "Annotation Mono";
+	src: url("/vendor/fonts/AnnotationMono-VF.ttf");
+	font-display: swap;
+}
+
+@font-face {
+	font-family: jf-openhuninn;
+	src: url("/vendor/fonts/jf-openhuninn-2.1.ttf");
+	font-display: swap;
+}
+
 :root {
 	--bg: #251f2d;
 	--surface: #2f2738;
@@ -16,13 +28,17 @@
 	--term: #1d1824;
 	--radius: 14px;
 	--space: 8px;
-	--font: "jf-openhuninn", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
-	--mono: "Annotation Mono", "jf-openhuninn", ui-monospace, Consolas, monospace;
+	--font:
+		"jf-openhuninn", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+	--mono: "Annotation Mono", "jf-openhuninn", ui-monospace, consolas, monospace;
 }
 
-* { box-sizing: border-box; }
+* {
+	box-sizing: border-box;
+}
 
-html, body {
+html,
+body {
 	height: 100%;
 	margin: 0;
 	background: var(--bg);
@@ -33,6 +49,7 @@ html, body {
 }
 
 /* Window = one column: top bar, tabs, stage (grows), message. */
+
 /* 視窗是一欄：頂端列、分頁、舞台（撐滿）、訊息。 */
 body {
 	display: flex;
@@ -41,6 +58,7 @@ body {
 }
 
 /* The main column. The sidebar sits beside it and pushes it, never covers it. */
+
 /* 主欄。側邊欄在它旁邊，用推的，不蓋住它。 */
 .shell {
 	flex: 1;
@@ -50,7 +68,12 @@ body {
 	height: 100%;
 }
 
-button, select, input { font: inherit; color: inherit; }
+button,
+select,
+input {
+	font: inherit;
+	color: inherit;
+}
 
 button {
 	min-height: 44px;
@@ -61,11 +84,23 @@ button {
 	cursor: pointer;
 	transition: transform 0.08s ease;
 }
-button:active:not(:disabled) { transform: scale(0.96); }
-button:disabled { opacity: 0.6; cursor: progress; }
-:is(button, select, input, summary, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-select, input {
+button:active:not(:disabled) {
+	transform: scale(0.96);
+}
+
+button:disabled {
+	opacity: 0.6;
+	cursor: progress;
+}
+
+:is(button, select, input, summary, a):focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
+select,
+input {
 	min-height: 44px;
 	min-width: 0;
 	padding: 0 12px;
@@ -74,70 +109,305 @@ select, input {
 	border-radius: var(--radius);
 }
 
-.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
-.quiet { background: transparent; }
-.icon-button { display: inline-grid; place-items: center; width: 44px; padding: 0; background: transparent; border-color: transparent; color: var(--muted); }
-.icon-button:hover { color: var(--text); }
-.icon-button[hidden] { display: none; }
+.primary {
+	background: var(--accent);
+	border-color: var(--accent);
+	color: var(--bg);
+	font-weight: 600;
+}
 
-.muted { margin: 0; color: var(--muted); font-family: var(--mono); font-size: 0.85rem; }
-.hint { margin: 0 0 10px; color: var(--muted); }
-.warn { margin: 8px 0 0; color: var(--red); font-size: 0.9rem; }
-.url { word-break: break-all; }
+.quiet {
+	background: transparent;
+}
 
-.port-form { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 6px; }
-.port-form input { width: 7em; }
-.banner { padding: 8px 16px; background: var(--red); color: var(--bg); text-align: center; font-weight: 600; }
-.notice { margin: 0; padding: 6px 16px; color: var(--red); border-bottom: 1px solid var(--line); font-size: 0.9rem; }
+.icon-button {
+	display: inline-grid;
+	place-items: center;
+	width: 44px;
+	padding: 0;
+	background: transparent;
+	border-color: transparent;
+	color: var(--muted);
+}
+
+.icon-button:hover {
+	color: var(--text);
+}
+
+.icon-button[hidden] {
+	display: none;
+}
+
+.muted {
+	margin: 0;
+	color: var(--muted);
+	font-family: var(--mono);
+	font-size: 0.85rem;
+}
+
+.hint {
+	margin: 0 0 10px;
+	color: var(--muted);
+}
+
+.warn {
+	margin: 8px 0 0;
+	color: var(--red);
+	font-size: 0.9rem;
+}
+
+.url {
+	word-break: break-all;
+}
+
+.port-form {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	justify-content: center;
+	margin-top: 6px;
+}
+
+.port-form input {
+	width: 7em;
+}
+
+.banner {
+	padding: 8px 16px;
+	background: var(--red);
+	color: var(--bg);
+	text-align: center;
+	font-weight: 600;
+}
+
+.notice {
+	margin: 0;
+	padding: 6px 16px;
+	color: var(--red);
+	border-bottom: 1px solid var(--line);
+	font-size: 0.9rem;
+}
 
 /* Top bar: name, power, where traffic goes, settings. */
-/* 頂端列：名稱、電源、流量去向、設定。 */
-.top { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; border-bottom: 1px solid var(--line); }
-.top h1 { margin: 0; display: grid; align-items: center; }
-/* The image must not catch the mouse, or dragging the title would not move the window. 圖不能吃掉滑鼠事件，否則拖標題移不動視窗。 */
-.top h1 img { height: 24px; width: auto; display: block; pointer-events: none; }
-.drag-fill { flex: 1; align-self: stretch; }
-.window-buttons { display: flex; gap: 2px; margin-right: -6px; }
-.window-buttons .icon-button { width: 40px; min-height: 36px; border-radius: 10px; }
 
+/* 頂端列：名稱、電源、流量去向、設定。 */
+.top {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 12px 6px 8px;
+	border-bottom: 1px solid var(--line);
+}
+
+.top h1 {
+	margin: 0;
+	display: grid;
+	align-items: center;
+}
+
+/* The image must not catch the mouse, or dragging the title would not move the window. 圖不能吃掉滑鼠事件，否則拖標題移不動視窗。 */
+.top h1 img {
+	height: 24px;
+	width: auto;
+	display: block;
+	pointer-events: none;
+}
+
+.drag-fill {
+	flex: 1;
+	align-self: stretch;
+}
+
+.window-buttons {
+	display: flex;
+	gap: 2px;
+	margin-right: -6px;
+}
+
+.window-buttons .icon-button {
+	width: 40px;
+	min-height: 36px;
+	border-radius: 10px;
+}
 
 /* User tabs. */
-/* 使用者分頁。 */
-.tabs { display: flex; align-items: center; gap: 4px; padding: 6px 12px 0 12px; }
-.tab-list { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.tab-list::-webkit-scrollbar { display: none; }
-.tab-item { display: flex; flex: none; align-items: center; border: 1px solid transparent; border-bottom: 0; border-radius: var(--radius) var(--radius) 0 0; }
-.tab-item[data-active="true"] { background: var(--surface); border-color: var(--line); }
-.tab { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px 0 14px; line-height: 1; background: transparent; border: 0; color: var(--muted); }
-.tab[aria-selected="true"] { color: var(--text); font-weight: 600; }
-.tab .port { font-family: var(--mono); font-size: inherit; }
-.tab .port[data-state="on"] { color: var(--green); }
-.tab .port[data-state="idle"] { color: var(--orange); }
-/* Trim each label to its cap height, so it sits in the middle whatever the font's own spacing is. */
-/* 每個標籤裁到大寫字高，不管字型自帶的上下空白多少，都會落在正中間。 */
-.tab > span, .tab-remove { text-box: trim-both cap alphabetic; }
-.tab-remove { min-height: 40px; min-width: 32px; padding: 0 6px; background: transparent; border: 0; color: var(--muted); font-size: 1rem; }
-.tab-remove[data-armed="true"] { color: var(--red); }
 
-.pop { display: flex; gap: 8px; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
-.pop select { flex: 1; }
-.pop input { width: 120px; }
+/* 使用者分頁。 */
+.tabs {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 6px 12px 0;
+}
+
+.tab-list {
+	display: flex;
+	gap: 4px;
+	min-width: 0;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.tab-list::-webkit-scrollbar {
+	display: none;
+}
+
+.tab-item {
+	display: flex;
+	flex: none;
+	align-items: center;
+	border: 1px solid transparent;
+	border-bottom: 0;
+	border-radius: var(--radius) var(--radius) 0 0;
+}
+
+.tab-item[data-active="true"] {
+	background: var(--surface);
+	border-color: var(--line);
+}
+
+.tab {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 40px;
+	padding: 0 8px 0 14px;
+	line-height: 1;
+	background: transparent;
+	border: 0;
+	color: var(--muted);
+}
+
+.tab[aria-selected="true"] {
+	color: var(--text);
+	font-weight: 600;
+}
+
+.tab .port {
+	font-family: var(--mono);
+	font-size: inherit;
+}
+
+.tab .port[data-state="on"] {
+	color: var(--green);
+}
+
+.tab .port[data-state="idle"] {
+	color: var(--orange);
+}
+
+/* Trim each label to its cap height, so it sits in the middle whatever the font's own spacing is. */
+
+/* 每個標籤裁到大寫字高，不管字型自帶的上下空白多少，都會落在正中間。 */
+.tab > span,
+.tab-remove {
+	text-box: trim-both cap alphabetic;
+}
+
+.tab-remove {
+	min-height: 40px;
+	min-width: 32px;
+	padding: 0 6px;
+	background: transparent;
+	border: 0;
+	color: var(--muted);
+	font-size: 1rem;
+}
+
+.tab-remove[data-armed="true"] {
+	color: var(--red);
+}
+
+.pop {
+	display: flex;
+	gap: 8px;
+	padding: 8px 12px;
+	background: var(--surface);
+	border-bottom: 1px solid var(--line);
+}
+
+.pop select {
+	flex: 1;
+}
+
+.pop input {
+	width: 120px;
+}
 
 /* Stage: terminal or empty state, takes all remaining height. */
-/* 舞台：終端機或空狀態，吃掉剩下的高度。 */
-.stage { flex: 1; min-height: 0; display: flex; background: var(--surface); border-top: 1px solid var(--line); }
-.empty { margin: auto; display: grid; justify-items: center; gap: 4px; padding: 24px; color: var(--muted); text-align: center; }
-.empty .primary { margin-top: 8px; }
-#terminal-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-#terminal { flex: 1; min-height: 0; padding: 8px; background: var(--term); overflow: hidden; }
-.termbar { display: flex; align-items: center; justify-content: space-between; padding: 0 12px; background: var(--bg); border-top: 1px solid var(--line); }
-.termbar .quiet { min-height: 36px; border-color: transparent; color: var(--muted); }
-.termbar .quiet:hover { color: var(--red); }
 
-.message { min-height: 0; margin: 0; padding: 0 16px; color: var(--red); font-size: 0.9rem; }
-.message:not(:empty) { padding: 6px 16px; border-top: 1px solid var(--line); }
+/* 舞台：終端機或空狀態，吃掉剩下的高度。 */
+.stage {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	background: var(--surface);
+	border-top: 1px solid var(--line);
+}
+
+.empty {
+	margin: auto;
+	display: grid;
+	justify-items: center;
+	gap: 4px;
+	padding: 24px;
+	color: var(--muted);
+	text-align: center;
+}
+
+.empty .primary {
+	margin-top: 8px;
+}
+
+#terminal-wrap {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+#terminal {
+	flex: 1;
+	min-height: 0;
+	padding: 8px;
+	background: var(--term);
+	overflow: hidden;
+}
+
+.termbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 0 12px;
+	background: var(--bg);
+	border-top: 1px solid var(--line);
+}
+
+.termbar .quiet {
+	min-height: 36px;
+	border-color: transparent;
+	color: var(--muted);
+}
+
+.termbar .quiet:hover {
+	color: var(--red);
+}
+
+.message {
+	min-height: 0;
+	margin: 0;
+	padding: 0 16px;
+	color: var(--red);
+	font-size: 0.9rem;
+}
+
+.message:not(:empty) {
+	padding: 6px 16px;
+	border-top: 1px solid var(--line);
+}
 
 /* Settings sidebar slides in from the left. Rows are icon + text, one panel open at a time. */
+
 /* 設定側邊欄從左邊滑出來。每列是 icon 加文字，一次只展開一個。 */
 .sidebar {
 	order: -1;
@@ -152,11 +422,36 @@ select, input {
 	background: var(--bg);
 	border-right: 1px solid var(--line);
 }
-.sidebar[hidden] { display: none; }
-.side-text { display: grid; gap: 2px; flex: 1; min-width: 0; text-align: left; }
-.side-desc { font-size: 0.8rem; color: var(--muted); line-height: 1.35; }
-.side-head { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; }
-.side-head h2 { margin: 0; font-size: 1rem; }
+
+.sidebar[hidden] {
+	display: none;
+}
+
+.side-text {
+	display: grid;
+	gap: 2px;
+	flex: 1;
+	min-width: 0;
+	text-align: left;
+}
+
+.side-desc {
+	font-size: 0.8rem;
+	color: var(--muted);
+	line-height: 1.35;
+}
+
+.side-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding-bottom: 8px;
+}
+
+.side-head h2 {
+	margin: 0;
+	font-size: 1rem;
+}
 
 .side-row {
 	display: flex;
@@ -164,6 +459,7 @@ select, input {
 	gap: 14px;
 	width: 100%;
 	min-height: 48px;
+
 	/* Vertical padding so rows with a description keep the same rhythm. 上下留白，有說明的列節奏才一致。 */
 	padding: 8px 12px;
 	background: transparent;
@@ -172,43 +468,175 @@ select, input {
 	color: var(--muted);
 	text-align: left;
 }
-.side-row:hover, .side-row[aria-expanded="true"] { color: var(--text); background: var(--surface); }
-.side-label { flex: 1; min-width: 0; }
-.chevron { flex: none; transition: transform 0.15s ease; }
-.side-row[aria-expanded="true"] .chevron { transform: rotate(180deg); }
-.side-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 8px 12px 14px 46px; }
-.side-panel select { width: 100%; }
-.side-panel[hidden], .side-panel-group[hidden] { display: none; }
-.side-panel-group { display: grid; gap: 10px; }
-/* QR needs a light background to scan, whatever the theme. QR 要淺色底才掃得到，不管主題。 */
-.qr { width: 200px; max-width: 100%; margin-top: 14px; padding: 6px; box-sizing: border-box; background: #fff; border-radius: 10px; }
-.qr svg { display: block; width: 100%; height: auto; }
 
-.switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; }
-.switch-state { flex: none; min-width: 3.2em; padding: 0 10px; text-align: center; font-family: var(--mono); font-size: 0.85rem; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); }
-.switch[aria-checked="true"], .switch-row[aria-checked="true"] { color: var(--text); }
-.switch[aria-checked="true"] { border-color: var(--green); }
-.switch[aria-checked="true"] .switch-state, .switch-row[aria-checked="true"] .switch-state { color: var(--green); border-color: var(--green); }
-
-.actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.guide-list { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; color: var(--muted); }
-
-[hidden] { display: none !important; }
-
-@media (prefers-reduced-motion: reduce) {
-	button { transition: none; }
-	.sidebar { transition: none; }
-	.chevron { transition: none; }
+.side-row:hover,
+.side-row[aria-expanded="true"] {
+	color: var(--text);
+	background: var(--surface);
 }
 
-.termbar .muted { display: flex; gap: 12px; }
-.termbar .dir { font-family: var(--mono); }
+.side-label {
+	flex: 1;
+	min-width: 0;
+}
+
+/* Line icons: the shared stroke look lives here, not repeated on every svg.
+   線條圖示：共用的線條樣式寫在這裡，不在每個 svg 上重複。 */
+.icon {
+	fill: none;
+	stroke: currentcolor;
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.chevron {
+	flex: none;
+	transition: transform 0.15s ease;
+}
+
+.side-row[aria-expanded="true"] .chevron {
+	transform: rotate(180deg);
+}
+
+.side-panel {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 10px;
+	padding: 8px 12px 14px 46px;
+}
+
+.side-panel select {
+	width: 100%;
+}
+
+.side-panel[hidden],
+.side-panel-group[hidden] {
+	display: none;
+}
+
+.side-panel-group {
+	display: grid;
+	gap: 10px;
+}
+
+/* QR needs a light background to scan, whatever the theme. QR 要淺色底才掃得到，不管主題。 */
+.qr {
+	width: 200px;
+	max-width: 100%;
+	margin-top: 14px;
+	padding: 6px;
+	box-sizing: border-box;
+	background: #fff;
+	border-radius: 10px;
+}
+
+.qr svg {
+	display: block;
+	width: 100%;
+	height: auto;
+}
+
+.switch {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	width: 100%;
+	text-align: left;
+}
+
+.switch-state {
+	flex: none;
+	min-width: 3.2em;
+	padding: 0 10px;
+	text-align: center;
+	font-family: var(--mono);
+	font-size: 0.85rem;
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	color: var(--muted);
+}
+
+.switch[aria-checked="true"],
+.switch-row[aria-checked="true"] {
+	color: var(--text);
+}
+
+.switch[aria-checked="true"] {
+	border-color: var(--green);
+}
+
+.switch[aria-checked="true"] .switch-state,
+.switch-row[aria-checked="true"] .switch-state {
+	color: var(--green);
+	border-color: var(--green);
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.guide-list {
+	margin: 0;
+	padding-left: 1.2em;
+	display: grid;
+	gap: 6px;
+	color: var(--muted);
+}
+
+[hidden] {
+	display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	button {
+		transition: none;
+	}
+
+	.sidebar {
+		transition: none;
+	}
+
+	.chevron {
+		transition: none;
+	}
+}
+
+.termbar .muted {
+	display: flex;
+	gap: 12px;
+}
+
+.termbar .dir {
+	font-family: var(--mono);
+}
 
 /* Plain text can be selected and copied. Buttons stay as they are. */
+
 /* 一般文字可以選取複製。按鈕維持原樣。 */
-.notice, .message, .banner, .muted, .side-panel, .hint, h1, h2 { user-select: text; -webkit-user-select: text; cursor: text; }
+.notice,
+.message,
+.banner,
+.muted,
+.side-panel,
+.hint,
+h1,
+h2 {
+	user-select: text;
+	cursor: text;
+}
 
 /* Each user's shell fills the stack; only one is shown. */
+
 /* 每個使用者的 shell 都填滿容器，一次只顯示一個。 */
-.term { width: 100%; height: 100%; }
-.term[hidden] { display: none; }
+.term {
+	width: 100%;
+	height: 100%;
+}
+
+.term[hidden] {
+	display: none;
+}

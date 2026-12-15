@@ -1,52 +1,167 @@
-<!DOCTYPE html>
+<!doctype html>
 <!-- html5 + xterm.js 6 + 原生 js (查證 2026-12) -->
 <!-- Remote terminal page opened from the phone. 手機開啟的遠端終端機頁面。 -->
 <html lang="zh-Hant">
-<head>
-	<meta charset="utf-8">
-	<!-- No page zoom: pinching changes the font size instead. 不讓頁面縮放：雙指改的是字體大小。 -->
-	<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, interactive-widget=overlays-content">
-	<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-	<title>pocket7erm</title>
-	<link rel="stylesheet" href="/xterm.css">
-	<style>
-		/* Same fonts as the window, served by the app itself. 與視窗相同的字體，由程式自己提供。 */
-		@font-face { font-family: "Annotation Mono"; src: url("/fonts/AnnotationMono-VF.ttf"); font-display: swap; }
-		@font-face { font-family: "jf-openhuninn"; src: url("/fonts/jf-openhuninn-2.1.ttf"); font-display: swap; }
-		/* Full-screen terminal on a soft plum base. 柔和梅子色底、全螢幕終端機。 */
-		html, body { margin: 0; height: 100%; background: #1d1824; touch-action: none; overflow: hidden; }
-		/* Height is set by remote.js from the visual viewport, so the keyboard never resizes the layout. 高度由 remote.js 依可視區域設定，鍵盤不會改動版面。 */
-		body { display: flex; flex-direction: column; position: fixed; top: 0; left: 0; width: 100%; }
-		/* The shell keeps the PC's width. The phone scrolls sideways instead of squeezing it. 手機左右滑動看，不去擠壓電腦的寬度。 */
-		#term { flex: 1; min-height: 0; padding: 6px; box-sizing: border-box; overflow: auto; scrollbar-width: none; }
-		#term::-webkit-scrollbar { display: none; }
-		#grid { width: max-content; }
-		/* Function key row under the terminal. 終端機下方的功能鍵列。 */
-		#keys { flex: none; padding: 6px; background: #251f2d; border-top: 1px solid #4a3f55; }
-		.keys-row { display: flex; gap: 6px; }
-		.keys-row button { flex: 1; min-height: 44px; font: 15px "Annotation Mono", "jf-openhuninn", monospace; color: #f4e9ee; background: #2f2738; border: 1px solid #4a3f55; border-radius: 12px; }
-		.keys-row button:active { transform: scale(0.94); }
-		.keys-row button[aria-pressed="true"] { color: #b5ead7; border-color: #b5ead7; }
-		/* Loading cover: blocks touches until the shell finished repainting. 載入遮罩：shell 重畫完之前擋住觸控。 */
-		#loading { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: rgba(29, 24, 36, 0.92); color: #f4e9ee; font: 15px "jf-openhuninn", sans-serif; }
-		#loading[hidden] { display: none; }
-		.dots { display: flex; gap: 10px; }
-		.dots i { width: 14px; height: 14px; border-radius: 50%; animation: hop 0.9s ease-in-out infinite; }
-		.dots i:nth-child(1) { background: #ffb3c6; }
-		.dots i:nth-child(2) { background: #b5ead7; animation-delay: 0.15s; }
-		.dots i:nth-child(3) { background: #ffd8a8; animation-delay: 0.3s; }
-		@keyframes hop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-14px); } }
-		@media (prefers-reduced-motion: reduce) { .dots i { animation: none; } }
-		#bar { position: fixed; right: 8px; top: 6px; font: 12px "jf-openhuninn", sans-serif; color: #b9a8c2; }
-	</style>
-</head>
-<body>
-	<div id="term"><div id="grid"></div></div>
-	<div id="keys"></div>
-	<div id="bar" role="status"></div>
-	<div id="loading" role="status" aria-live="polite"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><span id="loading-text"></span></div>
-	<script src="/xterm.js"></script>
-	<script src="/term_extras.js"></script>
-	<script src="/remote.js"></script>
-</body>
+	<head>
+		<meta charset="utf-8" />
+		<!-- No page zoom: pinching changes the font size instead. 不讓頁面縮放：雙指改的是字體大小。 -->
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, interactive-widget=overlays-content"
+		/>
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<title>pocket7erm</title>
+		<link rel="stylesheet" href="/xterm.css" />
+		<style>
+			/* Same fonts as the window, served by the app itself. 與視窗相同的字體，由程式自己提供。 */
+			@font-face {
+				font-family: "Annotation Mono";
+				src: url("/fonts/AnnotationMono-VF.ttf");
+				font-display: swap;
+			}
+			@font-face {
+				font-family: "jf-openhuninn";
+				src: url("/fonts/jf-openhuninn-2.1.ttf");
+				font-display: swap;
+			}
+			/* Full-screen terminal on a soft plum base. 柔和梅子色底、全螢幕終端機。 */
+			html,
+			body {
+				margin: 0;
+				height: 100%;
+				background: #1d1824;
+				touch-action: none;
+				overflow: hidden;
+			}
+			/* Height is set by remote.js from the visual viewport, so the keyboard never resizes the layout. 高度由 remote.js 依可視區域設定，鍵盤不會改動版面。 */
+			body {
+				display: flex;
+				flex-direction: column;
+				position: fixed;
+				top: 0;
+				left: 0;
+				width: 100%;
+			}
+			/* The shell keeps the PC's width. The phone scrolls sideways instead of squeezing it. 手機左右滑動看，不去擠壓電腦的寬度。 */
+			#term {
+				flex: 1;
+				min-height: 0;
+				padding: 6px;
+				box-sizing: border-box;
+				overflow: auto;
+				scrollbar-width: none;
+			}
+			#term::-webkit-scrollbar {
+				display: none;
+			}
+			#grid {
+				width: max-content;
+			}
+			/* Function key row under the terminal. 終端機下方的功能鍵列。 */
+			#keys {
+				flex: none;
+				padding: 6px;
+				background: #251f2d;
+				border-top: 1px solid #4a3f55;
+			}
+			.keys-row {
+				display: flex;
+				gap: 6px;
+			}
+			.keys-row button {
+				flex: 1;
+				min-height: 44px;
+				font:
+					15px "Annotation Mono",
+					"jf-openhuninn",
+					monospace;
+				color: #f4e9ee;
+				background: #2f2738;
+				border: 1px solid #4a3f55;
+				border-radius: 12px;
+			}
+			.keys-row button:active {
+				transform: scale(0.94);
+			}
+			.keys-row button[aria-pressed="true"] {
+				color: #b5ead7;
+				border-color: #b5ead7;
+			}
+			/* Loading cover: blocks touches until the shell finished repainting. 載入遮罩：shell 重畫完之前擋住觸控。 */
+			#loading {
+				position: fixed;
+				inset: 0;
+				z-index: 10;
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				justify-content: center;
+				gap: 14px;
+				background: rgba(29, 24, 36, 0.92);
+				color: #f4e9ee;
+				font:
+					15px "jf-openhuninn",
+					sans-serif;
+			}
+			#loading[hidden] {
+				display: none;
+			}
+			.dots {
+				display: flex;
+				gap: 10px;
+			}
+			.dots i {
+				width: 14px;
+				height: 14px;
+				border-radius: 50%;
+				animation: hop 0.9s ease-in-out infinite;
+			}
+			.dots i:nth-child(1) {
+				background: #ffb3c6;
+			}
+			.dots i:nth-child(2) {
+				background: #b5ead7;
+				animation-delay: 0.15s;
+			}
+			.dots i:nth-child(3) {
+				background: #ffd8a8;
+				animation-delay: 0.3s;
+			}
+			@keyframes hop {
+				0%,
+				100% {
+					transform: translateY(0);
+				}
+				40% {
+					transform: translateY(-14px);
+				}
+			}
+			@media (prefers-reduced-motion: reduce) {
+				.dots i {
+					animation: none;
+				}
+			}
+			#bar {
+				position: fixed;
+				right: 8px;
+				top: 6px;
+				font:
+					12px "jf-openhuninn",
+					sans-serif;
+				color: #b9a8c2;
+			}
+		</style>
+	</head>
+	<body>
+		<div id="term"><div id="grid"></div></div>
+		<div id="keys"></div>
+		<div id="bar" role="status"></div>
+		<div id="loading" role="status" aria-live="polite">
+			<div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+			<span id="loading-text"></span>
+		</div>
+		<script src="/xterm.js"></script>
+		<script src="/term_extras.js"></script>
+		<script src="/remote.js"></script>
+	</body>
 </html>

@@ -1,0 +1,37 @@
+{
+  "name": "pocket7erm",
+  "version": "0.2.0",
+  "description": "Dev-only checks for the web/ front end and docs (lint, format, duplicates, dead code). Not shipped. 前端與文件的開發用檢查工具，不會隨程式發布。",
+  "scripts": {
+    "format": "prettier --write web .github \"*.json\" \"*.md\" docs",
+    "format:check": "prettier --check web .github \"*.json\" \"*.md\" docs",
+    "lint": "eslint web --max-warnings 0 && stylelint \"web/**/*.css\" && markdownlint-cli2",
+    "dup": "jscpd",
+    "dead": "knip",
+    "check": "pnpm format:check && pnpm lint && pnpm dup && pnpm dead",
+    "check:rust": "cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test",
+    "check:all": "pnpm check && pnpm check:rust"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.29.0",
+      "onFail": "download"
+    }
+  },
+  "packageManager": "pnpm@12.29.0",
+  "type": "module",
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "jscpd": "^5.4.3",
+    "knip": "^6.56.0",
+    "markdownlint-cli2": "^0.24.2",
+    "prettier": "^3.10.3",
+    "stylelint": "^18.2.0",
+    "stylelint-config-standard": "^41.1.0"
+  },
+  "private": true,
+  "license": "MIT"
+}

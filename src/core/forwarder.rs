@@ -65,10 +65,16 @@ mod tests {
 	use crate::state::{AppState, UserEntry};
 	use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-	/// 開一個回聲伺服器，回傳它的端口。
-	async fn start_echo() -> u16 {
+	/// Bind a free local port. 綁一個本機的空閒端口。
+	async fn bind_local() -> (TcpListener, u16) {
 		let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
 		let port: u16 = listener.local_addr().unwrap().port();
+		(listener, port)
+	}
+
+	/// 開一個回聲伺服器，回傳它的端口。
+	async fn start_echo() -> u16 {
+		let (listener, port) = bind_local().await;
 		tokio::spawn(async move {
 			loop {
 				let (mut socket, _) = listener.accept().await.unwrap();
@@ -91,8 +97,7 @@ mod tests {
 
 	/// 開一個固定回覆一個位元組標記的伺服器，用來分辨連到哪個目標。
 	async fn start_tagger(tag: u8) -> u16 {
-		let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
-		let port: u16 = listener.local_addr().unwrap().port();
+		let (listener, port) = bind_local().await;
 		tokio::spawn(async move {
 			loop {
 				let (mut socket, _) = listener.accept().await.unwrap();
@@ -103,8 +108,7 @@ mod tests {
 	}
 
 	async fn start_forwarder(state: SharedState) -> u16 {
-		let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
-		let port: u16 = listener.local_addr().unwrap().port();
+		let (listener, port) = bind_local().await;
 		tokio::spawn(serve(listener, state));
 		port
 	}

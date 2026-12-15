@@ -1,0 +1,11 @@
+# Third-party, generated, lock files. / 第三方、自動產生、lock 檔。
+target/
+node_modules/
+web/vendor/
+icons/
+gen/
+.claude/
+Cargo.lock
+pnpm-lock.yaml
+tauri.conf.json
+promotion-playbook.md

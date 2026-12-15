@@ -1,0 +1,20 @@
+{
+	// Markdown rules. README and docs are bilingual, so the same heading can appear twice.
+	// Markdown 規則。README 與文件是雙語，同名標題會出現兩次。
+	"config": {
+		"default": true,
+		"MD013": false,
+		"MD024": { "siblings_only": true },
+		"MD033": false,
+		"MD041": false,
+	},
+	"globs": ["*.md", "docs/**/*.md", ".github/**/*.md"],
+	"ignores": [
+		"promotion-playbook.md",
+		"node_modules/**",
+		"web/vendor/**",
+		"target/**",
+		".claude/**",
+		"gen/**",
+	],
+}

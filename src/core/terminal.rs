@@ -418,6 +418,31 @@ mod tests {
 		assert!(args.iter().any(|arg| arg == "-NoProfile"));
 	}
 
+	/// Read shell output until `done` accepts what was collected, or 25 seconds pass. Cursor-position
+	/// questions are answered like a real terminal would, so the shell does not wait for us.
+	/// 讀 shell 輸出，直到 `done` 認可已收到的內容或過 25 秒。游標位置的詢問照真終端機那樣回答，shell 才不會等我們。
+	async fn read_until(
+		session: &mut Session,
+		output: &mut mpsc::Receiver<Vec<u8>>,
+		done: impl Fn(&[u8]) -> bool,
+	) -> (bool, Vec<u8>) {
+		let mut collected: Vec<u8> = Vec::new();
+		let found = timeout(Duration::from_secs(25), async {
+			while let Some(chunk) = output.recv().await {
+				if chunk.windows(4).any(|part| part == b"\x1b[6n") {
+					session.write_input(b"\x1b[1;1R").unwrap();
+				}
+				collected.extend_from_slice(&chunk);
+				if done(&collected) {
+					return true;
+				}
+			}
+			false
+		})
+		.await;
+		(found == Ok(true), collected)
+	}
+
 	#[test]
 	fn default_shell_is_not_empty() {
 		assert!(!pick_shell("").is_empty());
@@ -438,18 +463,9 @@ mod tests {
 			.write_input(b"Write-Output 'my password is 1'\r\n")
 			.unwrap();
 		session.write_input(b"Write-Output (8*167)\r\n").unwrap();
-		let mut collected: Vec<u8> = Vec::new();
-		let _ = timeout(Duration::from_secs(25), async {
-			while let Some(chunk) = output.recv().await {
-				if chunk.windows(4).any(|part| part == b"\x1b[6n") {
-					session.write_input(b"\x1b[1;1R").unwrap();
-				}
-				collected.extend_from_slice(&chunk);
-				// 1336 = 8*167 shows only after the previous prompt wrote its log line.
-				if String::from_utf8_lossy(&collected).contains("1336") {
-					break;
-				}
-			}
+		// 1336 = 8*167 shows only after the previous prompt wrote its log line.
+		let _ = read_until(&mut session, &mut output, |text| {
+			String::from_utf8_lossy(text).contains("1336")
 		})
 		.await;
 		// One more prompt so the last command is logged too. 再等一個提示字元，最後一個指令才會被記下
@@ -475,27 +491,12 @@ mod tests {
 		session
 			.write_input("('繁體' + '中文測試') | more\r\n".as_bytes())
 			.unwrap();
-		let mut collected: Vec<u8> = Vec::new();
-		let found = timeout(Duration::from_secs(25), async {
-			while let Some(chunk) = output.recv().await {
-				if chunk.windows(4).any(|part| part == b"\x1b[6n") {
-					session.write_input(b"\x1b[1;1R").unwrap();
-				}
-				collected.extend_from_slice(&chunk);
-				// The typed line splits the text in two, so a match can only come from the real output.
-				if String::from_utf8_lossy(&collected).contains("繁體中文測試") {
-					return true;
-				}
-			}
-			false
+		// The typed line splits the text in two, so a match can only come from the real output.
+		let (found, collected) = read_until(&mut session, &mut output, |text| {
+			String::from_utf8_lossy(text).contains("繁體中文測試")
 		})
 		.await;
-		assert_eq!(
-			found,
-			Ok(true),
-			"output was: {}",
-			String::from_utf8_lossy(&collected)
-		);
+		assert!(found, "output was: {}", String::from_utf8_lossy(&collected));
 	}
 
 	/// A full-screen program (vim) must get the alternate screen, which only a real terminal gives.
@@ -508,27 +509,12 @@ mod tests {
 		let launch = Launch::plain(&pick_shell(""));
 		let (mut session, mut output) = Session::spawn(&launch, 100, 30).unwrap();
 		session.write_input(b"vim -u NONE\r\n").unwrap();
-		let mut collected: Vec<u8> = Vec::new();
-		let found = timeout(Duration::from_secs(25), async {
-			while let Some(chunk) = output.recv().await {
-				if chunk.windows(4).any(|part| part == b"\x1b[6n") {
-					session.write_input(b"\x1b[1;1R").unwrap();
-				}
-				collected.extend_from_slice(&chunk);
-				if collected.windows(8).any(|part| part == b"\x1b[?1049h") {
-					return true;
-				}
-			}
-			false
+		let (found, collected) = read_until(&mut session, &mut output, |text| {
+			text.windows(8).any(|part| part == b"\x1b[?1049h")
 		})
 		.await;
 		let _ = session.write_input(b"\x1b:q!\r");
-		assert_eq!(
-			found,
-			Ok(true),
-			"output was: {}",
-			String::from_utf8_lossy(&collected)
-		);
+		assert!(found, "output was: {}", String::from_utf8_lossy(&collected));
 	}
 
 	#[tokio::test]
