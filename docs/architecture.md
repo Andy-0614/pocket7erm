@@ -14,7 +14,7 @@ Layout (see `CONTRIBUTING.md` for the rules):
 | `src/ui/`   | Window, tray, Tauri commands, and the local HTTP server for the phone page                                                  |
 | `web/`      | The window and the phone page (HTML, CSS, JavaScript, fonts, brand files)                                                   |
 | `assets/`   | Source files of the app icon                                                                                                |
-| `icons/`    | App icons in every size and format                                                                                          |
+| `icons/`    | App icons the installers use (made from `assets/app-icon/`)                                                                 |
 | `docs/`     | Guides: install, remote access, this page                                                                                   |
 
 How it works:
@@ -37,7 +37,7 @@ How it works:
 | `src/ui/`   | 視窗、系統匣、Tauri 指令，以及給手機頁面用的本機 HTTP 伺服器                                                  |
 | `web/`      | 視窗與手機頁面（HTML、CSS、JavaScript、字體、品牌檔）                                                         |
 | `assets/`   | App 圖示的原始檔                                                                                              |
-| `icons/`    | 各尺寸與格式的 App 圖示                                                                                       |
+| `icons/`    | 安裝檔用的 App 圖示（由 `assets/app-icon/` 產生）                                                             |
 | `docs/`     | 說明文件：安裝、遠端連線、本頁                                                                                |
 
 運作方式：
