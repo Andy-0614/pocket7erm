@@ -689,6 +689,9 @@ function closeSession(session) {
 function setSidebar(open) {
 	$("sidebar").hidden = !open;
 	$("menu-open").setAttribute("aria-expanded", String(open));
+	// Hide the main-bar burger while the sidebar is open; the sidebar has its own.
+	// 側邊欄開著時隱藏主欄的漢堡鈕，側邊欄自己有一個。
+	$("menu-open").hidden = open;
 	if (open) {
 		$("menu-close").focus();
 	} else {
