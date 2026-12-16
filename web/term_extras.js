@@ -254,6 +254,11 @@ window.TermExtras = (function () {
 		element.style.touchAction = "none";
 		let dragRest = 0;
 		element.addEventListener("pointerdown", (event) => {
+			// A finger whose release was missed would block every later drag: with a new first touch, forget old ones.
+			// 漏掉放開事件的手指會擋住之後所有拖曳：新的第一指按下時，忘掉舊的。
+			if (event.isPrimary) {
+				pointers.clear();
+			}
 			pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
 			if (pointers.size === 2) {
 				startDistance = distance();
@@ -276,7 +281,12 @@ window.TermExtras = (function () {
 				if (options.scroller) {
 					options.scroller.scrollLeft -= event.clientX - previous.x;
 				}
-				const lineHeight = Math.max(element.clientHeight / term.rows, 1);
+				// The real row height: after zooming out the grid is shorter than the screen.
+				// 真正的列高：縮小字體後，格子比螢幕矮。
+				const lineHeight = Math.max(
+					term.element.getBoundingClientRect().height / term.rows,
+					1,
+				);
 				if (
 					options.scroller &&
 					Math.abs(event.clientX - previous.x) > Math.abs(event.clientY - previous.y)
@@ -300,7 +310,11 @@ window.TermExtras = (function () {
 				}
 			}
 		});
-		const release = (event) => pointers.delete(event.pointerId);
+		const release = (event) => {
+			pointers.delete(event.pointerId);
+			dragRest = 0;
+			startDistance = 0;
+		};
 		element.addEventListener("pointerup", release);
 		element.addEventListener("pointercancel", release);
 		element.addEventListener(

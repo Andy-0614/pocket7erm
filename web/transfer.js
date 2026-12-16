@@ -218,9 +218,13 @@
 			if (offer.k === "u") {
 				current = { kind: "u", token: offer.t };
 				say(`${TRANSFER_TEXT.pick} ${offer.n}`);
-				setAction("upload", TRANSFER_TEXT.choose);
+				// Typing the command is the tap that lets the page open the picker by itself; the button shows only if the browser refuses.
+				// 輸入指令就是讓頁面能自己開選擇器的那一下點擊；瀏覽器不允許時才顯示按鈕。
 				if (hasGesture()) {
+					action.hidden = true;
 					picker.click();
+				} else {
+					setAction("upload", TRANSFER_TEXT.choose);
 				}
 			} else if (offer.k === "d") {
 				current = { kind: "d", token: offer.t };
@@ -228,9 +232,11 @@
 				if (offer.z) {
 					say(`${TRANSFER_TEXT.ready} ${offer.n} ${TRANSFER_TEXT.zip}`);
 				}
-				setAction("download", TRANSFER_TEXT.download);
 				if (hasGesture()) {
+					action.hidden = true;
 					startDownload(offer.t);
+				} else {
+					setAction("download", TRANSFER_TEXT.download);
 				}
 			}
 		},
