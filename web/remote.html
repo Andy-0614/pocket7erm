@@ -37,7 +37,8 @@
 			#term {
 				flex: 1;
 				min-height: 0;
-				padding: 6px;
+				/* 30px at the bottom (BOTTOM_ROOM in remote.js): room for the white line and the connection text above the key row. 底部留 30px（remote.js 的 BOTTOM_ROOM）：給白線和功能鍵列上方的連線文字。 */
+				padding: 6px 6px 30px;
 				box-sizing: border-box;
 				overflow: auto;
 				scrollbar-width: none;
@@ -48,6 +49,8 @@
 			#grid {
 				position: relative;
 				width: max-content;
+				/* Cuts the grid to the widest text, and the bottom padding keeps the white line from being cut when the last command is on the bottom row. 把格子裁到最寬的字；底部內邊距讓最後一行指令在最底列時，白線不會被裁掉。 */
+				padding-bottom: 4px;
 				overflow: hidden;
 			}
 			/* No scroll bar on the right side of the terminal on the phone; the finger scrolls. 手機上終端機右側不顯示捲軸，用手指滑動。 */

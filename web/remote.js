@@ -152,6 +152,10 @@ function placeEndLine() {
 	endLine.style.width = `${width}px`;
 }
 term.onScroll(placeEndLine);
+// Space kept under the last row: the white line and the connection text sit there. It matches the
+// bottom padding of #term in remote.html.
+// 最後一列下面留的空間：白線和連線文字在這裡。跟 remote.html 裡 #term 的底部內邊距一致。
+const BOTTOM_ROOM = 30;
 // Keep the cursor in view: scroll the grid so the cursor cell is visible, only when it is outside.
 // 讓游標保持在畫面內：只有游標跑到可視範圍外才捲動。
 function followCursor() {
@@ -173,9 +177,9 @@ function followCursor() {
 	}
 	if (
 		top < scroller.scrollTop ||
-		top + cellHeight > scroller.scrollTop + scroller.clientHeight - 6
+		top + cellHeight > scroller.scrollTop + scroller.clientHeight - BOTTOM_ROOM
 	) {
-		scroller.scrollTop = Math.max(0, top + cellHeight - scroller.clientHeight + 6);
+		scroller.scrollTop = Math.max(0, top + cellHeight - scroller.clientHeight + BOTTOM_ROOM);
 	}
 }
 // The on-screen keyboard shrinks the visual viewport only (overlays-content). Fit the page to it,
