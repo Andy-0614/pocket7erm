@@ -12,6 +12,7 @@
 	// Two languages only. 只有兩種語系。
 	let TRANSFER_TEXT = {
 		choose: "Choose files",
+		done: "done",
 		download: "Download",
 		errors: {
 			bad_filename: "That file name is not allowed.",
@@ -28,6 +29,7 @@
 	if (navigator.language.toLowerCase().startsWith("zh")) {
 		TRANSFER_TEXT = {
 			choose: "選擇檔案",
+			done: "成功",
 			download: "下載",
 			errors: {
 				bad_filename: "這個檔名不能用。",
@@ -47,6 +49,7 @@
 	// is always put in with textContent.
 	// 圖示來自 Lucide（ISC 授權）。只有這些固定字串會進 innerHTML，電腦傳來的文字一律用 textContent。
 	const ICONS = {
+		check: '<path d="M20 6 9 17l-5-5"/>',
 		upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
 		download:
 			'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
@@ -124,7 +127,27 @@
 		return Boolean(navigator.userActivation && navigator.userActivation.isActive);
 	}
 
-	function startDownload(token) {
+	// A small pop-up with a check mark, like a dialog saying "done", gone after 3 seconds.
+	// 小彈窗加一個勾，像對話框說「成功」，3 秒後消失。
+	const toastEl = document.createElement("div");
+	toastEl.id = "toast";
+	toastEl.setAttribute("role", "status");
+	toastEl.hidden = true;
+	let toastTimer = 0;
+	function toast(command) {
+		const label = document.createElement("span");
+		label.textContent = `${command} ${TRANSFER_TEXT.done}`;
+		toastEl.replaceChildren(icon("check"), label);
+		toastEl.hidden = false;
+		clearTimeout(toastTimer);
+		toastTimer = setTimeout(() => {
+			toastEl.hidden = true;
+		}, 3000);
+	}
+	document.body.append(toastEl);
+
+	function startDownload(token, name) {
+		toast(`ddd ${name}`);
 		const link = document.createElement("a");
 		link.href = `/api/download?token=${encodeURIComponent(token)}`;
 		link.download = "";
@@ -151,11 +174,11 @@
 				if (request.status !== 200) {
 					sayError(parseJson(request.responseText).error || "io");
 				}
-				resolve();
+				resolve(request.status === 200);
 			});
 			request.addEventListener("error", () => {
 				sayError("network");
-				resolve();
+				resolve(false);
 			});
 			bar.hidden = false;
 			progress.hidden = false;
@@ -172,10 +195,16 @@
 
 	async function uploadAll(files, token) {
 		textEl.textContent = "";
+		const saved = [];
 		for (const file of files) {
-			await sendOne(file, token);
+			if (await sendOne(file, token)) {
+				saved.push(file.name);
+			}
 		}
 		progress.hidden = true;
+		if (saved.length > 0) {
+			toast(`uuu ${saved.join(", ")}`);
+		}
 		if (textEl.textContent === "") {
 			bar.hidden = true;
 		}
@@ -188,7 +217,7 @@
 		if (current.kind === "u") {
 			picker.click();
 		} else {
-			startDownload(current.token);
+			startDownload(current.token, current.name);
 		}
 	});
 	picker.addEventListener("change", () => {
@@ -242,10 +271,10 @@
 					setAction("upload", TRANSFER_TEXT.choose);
 				}
 			} else if (offer.k === "d") {
-				current = { kind: "d", token: offer.t };
+				current = { kind: "d", token: offer.t, name: offer.n };
 				if (hasGesture()) {
 					bar.hidden = true;
-					startDownload(offer.t);
+					startDownload(offer.t, offer.n);
 				} else {
 					setAction("download", TRANSFER_TEXT.download);
 				}

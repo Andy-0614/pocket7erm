@@ -2415,7 +2415,7 @@ dependencies = [
 
 [[package]]
 name = "pocket7erm"
-version = "0.4.7"
+version = "0.4.8"
 dependencies = [
  "auto-launch",
  "axum",
