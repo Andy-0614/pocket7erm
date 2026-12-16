@@ -42,6 +42,12 @@ window.TermExtras = (function () {
 		{ label: "Ctrl", type: "mod", mod: "ctrl" },
 		{ label: "Alt", type: "mod", mod: "alt" },
 		{ label: "Fn", type: "mod", mod: "fn" },
+		// Quote and path separator: phone keyboards hide them on a second page. The separator key shows
+		// "\" on a Windows PC and "/" elsewhere (options.pathSeparator), so paths come out right.
+		// 引號與路徑分隔：手機鍵盤把它們藏在第二頁。分隔鍵在 Windows 電腦上是「\」，其他系統是「/」
+		// （options.pathSeparator），路徑才不會打錯。
+		{ label: '"', seq: '"' },
+		{ label: "\\", seq: "\\", separator: true },
 		{
 			label: "Left",
 			type: "csi",
@@ -196,7 +202,13 @@ window.TermExtras = (function () {
 		for (const key of KEYS) {
 			const button = document.createElement("button");
 			button.type = "button";
-			button.textContent = key.icon || key.label;
+			let character = key.seq;
+			let shown = key.icon || key.label;
+			if (key.separator && options.pathSeparator) {
+				character = options.pathSeparator;
+				shown = character;
+			}
+			button.textContent = shown;
 			button.setAttribute("aria-label", key.label);
 			// 按鍵不要搶走終端機的焦點，手機鍵盤才不會一直收起來
 			button.addEventListener("pointerdown", (event) => event.preventDefault());
@@ -222,7 +234,7 @@ window.TermExtras = (function () {
 				});
 			} else {
 				button.addEventListener("click", () => {
-					typed(key.seq);
+					typed(character);
 					term.focus();
 				});
 			}

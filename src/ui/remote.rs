@@ -302,10 +302,18 @@ fn asset_version() -> String {
 	format!("{hash:016x}")
 }
 
+/// The folder separator of this PC, shown on the phone's key row. 這台電腦的資料夾分隔字元，顯示在手機的功能鍵列。
+fn path_separator() -> &'static str {
+	if cfg!(windows) { "\\" } else { "/" }
+}
+
 /// The page with the asset hash filled in, made once. 填好靜態檔雜湊的頁面，只做一次。
 fn page_text() -> &'static str {
 	static TEXT: OnceLock<&'static str> = OnceLock::new();
-	TEXT.get_or_init(|| Box::leak(PAGE.replace("__V__", &asset_version()).into_boxed_str()))
+	TEXT.get_or_init(|| {
+		let page = PAGE.replace("__V__", &asset_version());
+		Box::leak(page.replace("__SEP__", path_separator()).into_boxed_str())
+	})
 }
 
 /// A text reply: brotli or gzip when the browser accepts it. 文字回應；瀏覽器接受時用 brotli 或 gzip。
@@ -838,6 +846,17 @@ mod tests {
 			"the page must carry the asset hash"
 		);
 		assert!(!page.contains("__V__"), "the placeholder must be filled in");
+		assert!(
+			!page.contains("__SEP__"),
+			"the path separator must be filled in"
+		);
+		assert!(
+			page.contains(&format!(
+				"name=\"path-separator\" content=\"{}\"",
+				path_separator()
+			)),
+			"the page must carry this PC's separator"
+		);
 		assert!(
 			page.to_lowercase().contains("no-store"),
 			"the page itself is never cached"

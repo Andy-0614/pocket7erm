@@ -111,9 +111,21 @@ function fitViewport() {
 	if (!viewport) {
 		return;
 	}
-	document.body.style.height = `${viewport.height}px`;
+	// With overlays-content Chrome does not shrink the page for the keyboard, it draws over it.
+	// The VirtualKeyboard API says how tall that keyboard is, so the key row can stay above it.
+	// overlays-content 時 Chrome 不會為了鍵盤縮小頁面，而是直接蓋在上面。
+	// VirtualKeyboard 介面會告訴我們鍵盤多高，功能鍵列才能留在它上面。
+	let covered = 0;
+	if (navigator.virtualKeyboard) {
+		covered = navigator.virtualKeyboard.boundingRect.height;
+	}
+	document.body.style.height = `${viewport.height - covered}px`;
 	document.body.style.transform = `translateY(${viewport.offsetTop}px)`;
 	followCursor();
+}
+if (navigator.virtualKeyboard) {
+	navigator.virtualKeyboard.overlaysContent = true;
+	navigator.virtualKeyboard.addEventListener("geometrychange", fitViewport);
 }
 if (window.visualViewport) {
 	window.visualViewport.addEventListener("resize", fitViewport);
@@ -223,6 +235,7 @@ TermExtras.attach({
 	term: term,
 	fit: noFit,
 	scroller: scroller,
+	pathSeparator: document.querySelector('meta[name="path-separator"]').content,
 	send: (keys) => {
 		// Terminal answers (startup question of a new shell) must pass even while loading.
 		// 終端機的回答（新 shell 啟動時的詢問）載入中也要放行。
