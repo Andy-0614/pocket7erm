@@ -4,6 +4,7 @@
 
 pub mod autostart;
 pub mod config;
+pub mod files;
 pub mod forwarder;
 pub mod history;
 pub mod hub;

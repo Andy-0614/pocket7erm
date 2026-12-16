@@ -12,10 +12,12 @@
 - Every response sends CSP, HSTS, `no-store`, `nosniff`, `X-Frame-Options: DENY` and `no-referrer`.
 - Remote access is off at every start. Turning it off stops `tailscale serve`, and stops Tailscale too if this app started it.
 - Command history never stores lines that look like secrets.
+- File transfer is fenced into one folder. Every name is checked (no `..`, `\\`, `:`, reserved Windows names), then the real location on disk is checked again, so links and junctions cannot lead out. Deleting only removes files and empty folders. Uploads never overwrite, are written to a temporary file first, and stop at 2 GB.
+- Routes that change files also need the page's own Origin and a custom header, so another website cannot make the owner's browser upload or delete.
 
 ### What this does not protect against
 
-Remote access gives a full shell. Anyone who controls the Tailscale account that owns this PC, or any device signed in to it, can run any command on the PC. Use your own account, turn on two-step verification, and turn Remote off when you do not need it.
+Remote access gives a full shell, and full control of the transfer folder. Anyone who controls the Tailscale account that owns this PC, or any device signed in to it, can run any command on the PC. Use your own account, turn on two-step verification, and turn Remote off when you do not need it.
 
 ### Report a problem
 
@@ -31,10 +33,12 @@ Please open a private report with GitHub's **Report a vulnerability** button on 
 - 每個回應都送 CSP、HSTS、`no-store`、`nosniff`、`X-Frame-Options: DENY`、`no-referrer`。
 - 每次啟動遠端都是關的。關閉時會停掉 `tailscale serve`，若 Tailscale 是本程式啟動的，也一併停掉。
 - 指令紀錄不會存看起來像密碼的行。
+- 檔案傳輸關在一個資料夾裡。每個名稱都會檢查（不能有 `..`、`\\`、`:`、Windows 保留名稱），再用硬碟上的真實位置檢查一次，所以連結與 junction 通不到外面。刪除只能刪檔案與空資料夾。上傳不會覆蓋、先寫到暫存檔、單檔上限 2 GB。
+- 會改動檔案的路由還要帶本頁自己的 Origin 與自訂標頭，別的網站無法叫擁有者的瀏覽器上傳或刪除。
 
 ### 無法防範的事
 
-遠端給的是完整的 shell。能控制這台電腦所屬 Tailscale 帳號的人，或任何登入該帳號的裝置，都能在電腦上執行任何指令。請用自己的帳號、開啟兩步驟驗證，不需要時關掉遠端。
+遠端給的是完整的 shell，也能完全控制傳輸資料夾。能控制這台電腦所屬 Tailscale 帳號的人，或任何登入該帳號的裝置，都能在電腦上執行任何指令。請用自己的帳號、開啟兩步驟驗證，不需要時關掉遠端。
 
 ### 回報問題
 

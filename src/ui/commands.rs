@@ -505,6 +505,30 @@ pub async fn remote_set(app: AppHandle, enabled: bool) -> Result<RemoteView, Str
 	.map_err(|error| error.to_string())?
 }
 
+/// Open the file transfer folder from the setting (empty = default). None, with a log line, when
+/// it cannot be made: the terminal still works, only the file routes answer 503.
+/// 依設定開啟檔案傳輸資料夾（留空用預設）。建不起來回 None 並寫日誌：終端機照常用，只有檔案路由回 503。
+fn open_transfer_folder(setting: &str) -> Option<crate::files::Sandbox> {
+	let home: Option<String> = if cfg!(windows) {
+		std::env::var("USERPROFILE").ok()
+	} else {
+		std::env::var("HOME").ok()
+	};
+	let folder: Option<std::path::PathBuf> = if setting.trim().is_empty() {
+		crate::files::default_dir(home)
+	} else {
+		Some(std::path::PathBuf::from(setting.trim()))
+	};
+	let folder = folder?;
+	match crate::files::Sandbox::open(&folder) {
+		Ok(sandbox) => Some(sandbox),
+		Err(error) => {
+			warn!("file transfer folder unavailable: {}", error.code());
+			None
+		}
+	}
+}
+
 fn remote_start(ctx: &AppCtx) -> Result<(), String> {
 	if lock(&ctx.remote).is_some() {
 		return Ok(());
@@ -536,12 +560,14 @@ fn remote_start(ctx: &AppCtx) -> Result<(), String> {
 	let shell: String = terminal::pick_shell(&lock(&ctx.config).shell);
 	let user: String = platform::default_user();
 	let launch = launch_with_history(ctx, &shell, &user)?;
+	let files = open_transfer_folder(&lock(&ctx.config).transfer_dir);
 	let remote_ctx = Arc::new(crate::ui::remote::RemoteCtx {
 		hub: Arc::clone(&ctx.hub),
 		owner,
 		host: identity.dns_name.clone(),
 		user,
 		launch,
+		files,
 	});
 	// Port 0: the system picks a free port, and it only listens on 127.0.0.1.
 	// 埠號 0：由系統挑空的埠，且只聽 127.0.0.1。

@@ -6,8 +6,8 @@ mod ui;
 
 // 讓各模組可以用 crate::state、crate::config 這類短路徑
 use crate::core::{
-	autostart, config, forwarder, history, hub, i18n, platform, remote_auth, state, tailscale,
-	terminal, unix_history,
+	autostart, config, files, forwarder, history, hub, i18n, platform, remote_auth, state,
+	tailscale, terminal, unix_history,
 };
 use crate::ui::{commands, tray};
 

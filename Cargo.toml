@@ -3,7 +3,7 @@
 [package]
 # Package name, also the built binary name (pocket7erm.exe). / 套件名稱，也是編譯出來的執行檔名稱（pocket7erm.exe）
 name = "pocket7erm"
-version = "0.2.0"
+version = "0.3.0"
 # 2024 是目前的 edition，新專案直接用
 edition = "2024"
 # 最低需要的 rustc 版本，太舊的編譯器會直接報錯而不是亂編
@@ -24,7 +24,7 @@ tauri = { version = "2", features = ["tray-icon"] }
 
 # --- 非同步 ---
 # 非同步執行環境；只開需要的功能，不用 "full"，縮小執行檔
-tokio = { version = "1.54", features = ["rt-multi-thread", "net", "io-util", "sync", "macros", "time"] }
+tokio = { version = "1.54", features = ["rt-multi-thread", "net", "io-util", "sync", "macros", "time", "fs"] }
 
 # --- 終端機 ---
 # 開 PTY（Windows 用 ConPTY），讓子程序以為自己在真的終端機裡
@@ -35,7 +35,7 @@ sha2 = "0.11"
 getrandom = "0.4"
 subtle = "2.6"
 qrcode = { version = "0.15", default-features = false, features = ["svg"] }
-axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws", "query"] }
 
 # --- 設定與資料 ---
 serde = { version = "1.0", features = ["derive"] }
@@ -51,6 +51,7 @@ sys-locale = "0.3"
 # --- 日誌 ---
 tracing = "0.1"
 tracing-subscriber = "0.3"
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 
 [profile.release]
 # 優先縮小體積，常駐小工具不需要極限速度

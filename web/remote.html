@@ -141,21 +141,223 @@
 					animation: none;
 				}
 			}
-			#bar {
+			/* Status text and the Files button, top right. 右上角的狀態文字與檔案按鈕。 */
+			#top {
 				position: fixed;
 				right: 8px;
 				top: 6px;
+				display: flex;
+				align-items: center;
+				gap: 8px;
+			}
+			#bar {
 				font:
 					12px "jf-openhuninn",
 					sans-serif;
 				color: #b9a8c2;
+			}
+			/* Round icon buttons: feedback is a small scale, never a color change. 圓形圖示按鈕：回饋是微縮放，不靠改顏色。 */
+			#files-btn,
+			.files-icon {
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				flex: none;
+				width: 44px;
+				height: 44px;
+				padding: 0;
+				color: #f4e9ee;
+				background: #2f2738;
+				border: 1px solid #4a3f55;
+				border-radius: 12px;
+			}
+			#files-btn:active,
+			.files-icon:active,
+			.files-main:active {
+				transform: scale(0.94);
+			}
+			.files-icon:disabled {
+				opacity: 0.35;
+			}
+			[hidden] {
+				display: none !important;
+			}
+			/* File panel: covers the terminal, same plum base. 檔案面板：蓋住終端機，同樣的梅子色底。 */
+			#files {
+				position: fixed;
+				inset: 0;
+				z-index: 20;
+				display: flex;
+				flex-direction: column;
+				background: #1d1824;
+				color: #f4e9ee;
+				font:
+					15px "jf-openhuninn",
+					sans-serif;
+			}
+			#files-head {
+				flex: none;
+				display: flex;
+				flex-direction: column;
+				gap: 8px;
+				padding: 8px;
+				background: #251f2d;
+				border-bottom: 1px solid #4a3f55;
+			}
+			#files-bar {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+			}
+			#files-title {
+				font-size: 17px;
+			}
+			#files-path {
+				flex: 1;
+				min-width: 0;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+				color: #b9a8c2;
+				font-size: 13px;
+			}
+			#files-tools {
+				display: flex;
+				gap: 8px;
+				justify-content: flex-end;
+			}
+			#files-progress {
+				width: 100%;
+				height: 6px;
+				accent-color: #b5ead7;
+			}
+			#files-note {
+				flex: none;
+				min-height: 20px;
+				padding: 6px 12px 0;
+				color: #b9a8c2;
+				font-size: 13px;
+			}
+			#files-list {
+				flex: 1;
+				min-height: 0;
+				margin: 0;
+				padding: 6px 8px;
+				list-style: none;
+				overflow-y: auto;
+				touch-action: pan-y;
+			}
+			#files-list li {
+				display: flex;
+				align-items: center;
+				gap: 6px;
+				margin-bottom: 6px;
+			}
+			.files-main {
+				display: flex;
+				align-items: center;
+				flex: 1;
+				gap: 10px;
+				min-width: 0;
+				min-height: 44px;
+				padding: 4px 10px;
+				text-align: left;
+				font: inherit;
+				color: #f4e9ee;
+				background: #2f2738;
+				border: 1px solid #4a3f55;
+				border-radius: 12px;
+			}
+			.files-text {
+				display: flex;
+				flex-direction: column;
+				min-width: 0;
+			}
+			.files-name {
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+			.files-meta {
+				color: #b9a8c2;
+				font-size: 12px;
+			}
+			/* Ask bar for new folder, rename and delete. 新資料夾、改名與刪除用的詢問列。 */
+			#files-ask {
+				flex: none;
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 8px;
+				padding: 8px;
+				background: #251f2d;
+				border-top: 1px solid #4a3f55;
+			}
+			#files-ask-label {
+				flex: 1 1 100%;
+				overflow-wrap: anywhere;
+			}
+			#files-ask-input {
+				flex: 1;
+				min-width: 0;
+				min-height: 44px;
+				box-sizing: border-box;
+				padding: 0 10px;
+				font: inherit;
+				color: #f4e9ee;
+				background: #1d1824;
+				border: 1px solid #4a3f55;
+				border-radius: 12px;
+			}
+			#files-ask button {
+				min-height: 44px;
+				padding: 0 16px;
+				font: inherit;
+				color: #f4e9ee;
+				background: #2f2738;
+				border: 1px solid #4a3f55;
+				border-radius: 12px;
+			}
+			#files-ask button:active {
+				transform: scale(0.94);
+			}
+			@media (prefers-reduced-motion: reduce) {
+				#files-btn:active,
+				.files-icon:active,
+				.files-main:active,
+				#files-ask button:active {
+					transform: none;
+				}
 			}
 		</style>
 	</head>
 	<body>
 		<div id="term"><div id="grid"></div></div>
 		<div id="keys"></div>
-		<div id="bar" role="status"></div>
+		<div id="top">
+			<div id="bar" role="status"></div>
+			<button id="files-btn" type="button"></button>
+		</div>
+		<!-- File panel, drawn by files.js. 檔案面板，由 files.js 繪製。 -->
+		<div id="files" hidden>
+			<div id="files-head">
+				<div id="files-bar">
+					<span id="files-title"></span>
+					<span id="files-path"></span>
+				</div>
+				<div id="files-tools"></div>
+				<progress id="files-progress" hidden></progress>
+			</div>
+			<div id="files-note" role="status" aria-live="polite"></div>
+			<ul id="files-list"></ul>
+			<div id="files-ask" hidden>
+				<span id="files-ask-label"></span>
+				<input id="files-ask-input" type="text" autocomplete="off" autocapitalize="off" />
+				<button id="files-ask-ok" type="button"></button>
+				<button id="files-ask-cancel" type="button"></button>
+			</div>
+			<input id="files-picker" type="file" multiple hidden />
+		</div>
 		<div id="loading" role="status" aria-live="polite">
 			<div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
 			<span id="loading-text"></span>
@@ -163,5 +365,6 @@
 		<script src="/xterm.js"></script>
 		<script src="/term_extras.js"></script>
 		<script src="/remote.js"></script>
+		<script src="/files.js"></script>
 	</body>
 </html>

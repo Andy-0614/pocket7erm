@@ -13,6 +13,12 @@ Use your phone to run a shell on your PC, like a simple SSH. It needs Tailscale 
 5. On the PC, turn the Remote switch on. A link and a QR code appear.
 6. On the phone, scan the QR code. The PC shell opens in the browser.
 
+Files:
+
+- Tap the folder button at the top right of the phone page to browse, upload, download, make folders, rename and delete.
+- It only reaches one folder on the PC: `Downloads/pocket7erm` in your home folder. Change it with `transfer_dir` in the config file (restart the app after changing it).
+- A taken name is never overwritten, the upload becomes `name (1).ext`. One upload can be 2 GB at most.
+
 Safety:
 
 - Remote is off every time the app starts. Turn it on only when you need it.
@@ -37,6 +43,12 @@ Does Tailscale on the phone affect my other apps?
 4. 手機安裝 Tailscale App，用**同一個 Google 帳號**登入。
 5. 電腦把「遠端」開關打開，會出現連結與 QR Code。
 6. 手機掃 QR Code，瀏覽器就會開啟電腦的 shell。
+
+檔案：
+
+- 點手機頁面右上角的資料夾按鈕，可瀏覽、上傳、下載、建資料夾、改名、刪除。
+- 只能碰電腦上的一個資料夾：家目錄的 `Downloads/pocket7erm`。想換位置，改設定檔的 `transfer_dir`（改完要重新啟動程式）。
+- 名稱被占用不會覆蓋，上傳的檔案會變成 `名稱 (1).副檔名`。單次上傳最大 2 GB。
 
 安全：
 
