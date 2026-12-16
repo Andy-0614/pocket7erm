@@ -78,6 +78,43 @@ function applySize(text) {
 		term.resize(cols, rows);
 	}
 }
+// The white line under the last command line. Hidden while the history is scrolled, because the
+// last command is not on screen then.
+// 最後一行指令下面的白線。捲到歷史時會隱藏，因為那時最後一行指令不在畫面上。
+const endLine = document.createElement("div");
+endLine.id = "endline";
+document.getElementById("grid").append(endLine);
+// The last screen row that has text. Blank rows below the last command do not count, so the line sits
+// right under that command. With an empty screen it falls back to the cursor row.
+// 畫面上最後一個有字的列。最後一行指令下面的空白列不算，所以線會貼在那行指令正下方。
+// 畫面全空時退回游標所在列。
+function lastTextRow() {
+	const buffer = term.buffer.active;
+	for (let row = term.rows - 1; row >= 0; row--) {
+		const line = buffer.getLine(buffer.viewportY + row);
+		if (line && line.translateToString(true).trim() !== "") {
+			return row;
+		}
+	}
+	return buffer.cursorY;
+}
+function placeEndLine() {
+	const screen = document.querySelector("#grid .xterm-screen");
+	if (!screen) {
+		return;
+	}
+	const buffer = term.buffer.active;
+	const cellHeight = screen.offsetHeight / term.rows;
+	endLine.hidden = buffer.viewportY !== buffer.baseY;
+	// Measured against the grid itself, because the screen sits inside the .xterm box.
+	// 對照 grid 本身量，因為 screen 在 .xterm 盒子裡面。
+	const gridRect = document.getElementById("grid").getBoundingClientRect();
+	const screenRect = screen.getBoundingClientRect();
+	endLine.style.top = `${screenRect.top - gridRect.top + (lastTextRow() + 1) * cellHeight}px`;
+	endLine.style.left = `${screenRect.left - gridRect.left}px`;
+	endLine.style.width = `${screenRect.width}px`;
+}
+term.onScroll(placeEndLine);
 // Keep the cursor in view: scroll the grid so the cursor cell is visible, only when it is outside.
 // 讓游標保持在畫面內：只有游標跑到可視範圍外才捲動。
 function followCursor() {
@@ -85,6 +122,7 @@ function followCursor() {
 	if (!screen) {
 		return;
 	}
+	placeEndLine();
 	const cellWidth = screen.offsetWidth / term.cols;
 	const cellHeight = screen.offsetHeight / term.rows;
 	const buffer = term.buffer.active;

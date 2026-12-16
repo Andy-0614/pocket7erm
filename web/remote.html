@@ -45,10 +45,17 @@
 			#term::-webkit-scrollbar {
 				display: none;
 			}
-			/* The shell area follows the font size, so a white line marks where its bottom edge is. shell 的範圍跟著字體大小變，所以用一條白線標出它的底部。 */
 			#grid {
+				position: relative;
 				width: max-content;
-				border-bottom: 2px solid #f4e9ee;
+			}
+			/* White line right under the last command line (the cursor row), as wide as the shell area, which follows the font size. 白線貼在最後一行指令（游標所在列）正下方，寬度是 shell 的範圍，會跟著字體大小變。 */
+			#endline {
+				position: absolute;
+				left: 0;
+				height: 2px;
+				background: #f4e9ee;
+				pointer-events: none;
 			}
 			/* Function key row under the terminal. 終端機下方的功能鍵列。 */
 			#keys {
