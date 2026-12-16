@@ -84,35 +84,67 @@ function applySize(text) {
 const endLine = document.createElement("div");
 endLine.id = "endline";
 document.getElementById("grid").append(endLine);
-// The last screen row that has text. Blank rows below the last command do not count, so the line sits
-// right under that command. With an empty screen it falls back to the cursor row.
-// 畫面上最後一個有字的列。最後一行指令下面的空白列不算，所以線會貼在那行指令正下方。
-// 畫面全空時退回游標所在列。
-function lastTextRow() {
-	const buffer = term.buffer.active;
-	for (let row = term.rows - 1; row >= 0; row--) {
-		const line = buffer.getLine(buffer.viewportY + row);
-		if (line && line.translateToString(true).trim() !== "") {
-			return row;
+// How many cells a row's text covers, counted from the left up to its last character. A wide
+// character (Chinese) covers two cells.
+// 一列的字佔幾格：從左數到最後一個字。寬字元（中文）佔兩格。
+function textCells(line) {
+	if (!line) {
+		return 0;
+	}
+	for (let column = term.cols - 1; column >= 0; column--) {
+		const cell = line.getCell(column);
+		if (cell && cell.getChars() !== "") {
+			return column + Math.max(cell.getWidth(), 1);
 		}
 	}
-	return buffer.cursorY;
+	return 0;
 }
+// Looks at the screen rows: the last row that has text, and the widest text in cells. Blank rows below
+// the last command do not count, so the line sits right under that command. With an empty screen
+// the cursor row is used.
+// 看畫面上的列：最後一個有字的列，以及最寬那行字有幾格。最後一行指令下面的空白列不算，
+// 所以線會貼在那行指令正下方。畫面全空時用游標所在列。
+function measureText() {
+	const buffer = term.buffer.active;
+	let lastRow = -1;
+	let widest = 0;
+	for (let row = 0; row < term.rows; row++) {
+		const cells = textCells(buffer.getLine(buffer.viewportY + row));
+		if (cells > 0) {
+			lastRow = row;
+			widest = Math.max(widest, cells);
+		}
+	}
+	if (lastRow < 0) {
+		lastRow = buffer.cursorY;
+	}
+	// The cursor cell counts too, so a prompt with nothing typed yet is still fully reachable.
+	// 游標那一格也算，這樣剛出現提示符、還沒打字時，游標也看得到。
+	return { lastRow: lastRow, cells: Math.max(widest, buffer.cursorX + 1) };
+}
+// The white line sits under the last command, as wide as the widest text. The grid is cut to that
+// width too, so swiping sideways stops at the end of the longest text, not at the full shell width.
+// 白線貼在最後一行指令下面，寬度是最寬那行字。格子也裁到同樣寬度，所以左右滑只會滑到最長的字為止，
+// 不是整個 shell 的寬度。
 function placeEndLine() {
 	const screen = document.querySelector("#grid .xterm-screen");
 	if (!screen) {
 		return;
 	}
 	const buffer = term.buffer.active;
+	const cellWidth = screen.offsetWidth / term.cols;
 	const cellHeight = screen.offsetHeight / term.rows;
+	const text = measureText();
+	const grid = document.getElementById("grid");
+	grid.style.width = `${Math.ceil(text.cells * cellWidth)}px`;
 	endLine.hidden = buffer.viewportY !== buffer.baseY;
 	// Measured against the grid itself, because the screen sits inside the .xterm box.
 	// 對照 grid 本身量，因為 screen 在 .xterm 盒子裡面。
-	const gridRect = document.getElementById("grid").getBoundingClientRect();
+	const gridRect = grid.getBoundingClientRect();
 	const screenRect = screen.getBoundingClientRect();
-	endLine.style.top = `${screenRect.top - gridRect.top + (lastTextRow() + 1) * cellHeight}px`;
+	endLine.style.top = `${screenRect.top - gridRect.top + (text.lastRow + 1) * cellHeight}px`;
 	endLine.style.left = `${screenRect.left - gridRect.left}px`;
-	endLine.style.width = `${screenRect.width}px`;
+	endLine.style.width = `${Math.ceil(text.cells * cellWidth)}px`;
 }
 term.onScroll(placeEndLine);
 // Keep the cursor in view: scroll the grid so the cursor cell is visible, only when it is outside.

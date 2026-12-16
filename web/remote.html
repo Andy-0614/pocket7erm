@@ -48,6 +48,18 @@
 			#grid {
 				position: relative;
 				width: max-content;
+				overflow: hidden;
+			}
+			/* No scroll bar on the right side of the terminal on the phone; the finger scrolls. 手機上終端機右側不顯示捲軸，用手指滑動。 */
+			.xterm .xterm-viewport,
+			.xterm .xterm-scrollable-element {
+				scrollbar-width: none;
+			}
+			.xterm .xterm-viewport::-webkit-scrollbar {
+				display: none;
+			}
+			.xterm .xterm-scrollable-element > .scrollbar {
+				display: none !important;
 			}
 			/* White line right under the last command line (the cursor row), as wide as the shell area, which follows the font size. 白線貼在最後一行指令（游標所在列）正下方，寬度是 shell 的範圍，會跟著字體大小變。 */
 			#endline {
