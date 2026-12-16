@@ -416,7 +416,9 @@ input {
 	width: 300px;
 	display: flex;
 	flex-direction: column;
-	gap: 2px;
+
+	/* Real gap between rows, so a row with a description never touches the next one. 列與列之間留真正的間距，有說明的列不會貼到下一列。 */
+	gap: 8px;
 	padding: 6px 8px 16px;
 	overflow-y: auto;
 	background: var(--bg);
@@ -427,9 +429,15 @@ input {
 	display: none;
 }
 
+/* Rows never shrink when the window is short: the sidebar scrolls instead. Shrunken rows let their text spill over, and the next row's hover background then covers it.
+   視窗不夠高時各列不被壓縮，改成側邊欄捲動。被壓縮的列文字會溢出，下一列的 hover 背景就蓋住它。 */
+.sidebar > * {
+	flex: none;
+}
+
 .side-text {
 	display: grid;
-	gap: 2px;
+	gap: 4px;
 	flex: 1;
 	min-width: 0;
 	text-align: left;
@@ -438,7 +446,7 @@ input {
 .side-desc {
 	font-size: 0.8rem;
 	color: var(--muted);
-	line-height: 1.35;
+	line-height: 1.5;
 }
 
 .side-head {
@@ -461,7 +469,7 @@ input {
 	min-height: 48px;
 
 	/* Vertical padding so rows with a description keep the same rhythm. 上下留白，有說明的列節奏才一致。 */
-	padding: 8px 12px;
+	padding: 12px;
 	background: transparent;
 	border: 0;
 	border-radius: var(--radius);
