@@ -16,7 +16,7 @@ A small Windows tray app that gives your PC a persistent shell (PowerShell on Wi
 - **Phone access through Tailscale.** The app listens only on `127.0.0.1`. `tailscale serve` adds HTTPS. Only the Tailscale account that owns the PC gets in. No token, no password, no open port. Scan the QR code in the sidebar to connect.
 - **Off by default.** Remote access is off every time the app starts.
 - **Real terminal.** Full-screen programs like vim and nano work, on the desktop and on the phone.
-- **Phone-friendly terminal.** Key row (Esc, Ctrl, Alt, Tab, quote, path separator, arrows), pinch to change the font size, drag to scroll history.
+- **Phone-friendly terminal.** Key row (Esc, Ctrl, Fn, Tab, quote, path separator, arrows), pinch to change the font size, drag to scroll history.
 - **File transfer.** Type `uuu` in the shell to pick files and upload them to the current folder, `ddd <path>` to download a file or a folder (as zip). It opens the file picker of the screen you typed on.
 - **Command history.** Typed commands are kept for 3 days by default (0 to 365, adjustable in the sidebar). Lines that look like secrets (password, token, api key) are never saved.
 - **Your own shell, native.** It is the real shell, not an emulation. On PowerShell the syntax colors come from PSReadLine itself, in a soft pastel theme, and nothing is written to your profile.
@@ -44,7 +44,7 @@ Limits: PowerShell on Windows, and bash or zsh on macOS and Linux. Inside `tmux`
 | Open port on the PC                      | None, `127.0.0.1` only behind `tailscale serve`                                                                                      | sshd port                         | A port you choose                               | A port you choose                                   |
 | HTTPS                                    | Yes, from `tailscale serve`                                                                                                          | SSH is encrypted                  | Opt-in                                          | Opt-in, plain by default                            |
 | File transfer                            | Built in: `uuu` and `ddd` open a file picker                                                                                         | `scp` and `sftp`, whole account   | ZMODEM or trzsz, needs those tools in the shell | None listed                                         |
-| Phone client                             | Browser page with a key row (Esc, Ctrl, Alt, arrows)                                                                                 | An SSH app                        | Browser                                         | Browser                                             |
+| Phone client                             | Browser page with a key row (Esc, Ctrl, Fn, Tab, arrows)                                                                             | An SSH app                        | Browser                                         | Browser                                             |
 | Where it is weaker                       | Needs Tailscale on the PC and the phone, PC must be on, `uuu` and `ddd` only on PowerShell, bash and zsh, no installer signature yet | Needs an SSH server and key setup | You secure it yourself                          | You secure it yourself                              |
 
 Compared from each project's own README and docs, December 2026. OpenSSH and ttyd are older and more widely tested. Pick them if you do not want Tailscale.
@@ -91,7 +91,7 @@ MIT, see [LICENSE](LICENSE). Bundled fonts and libraries keep their own licenses
 - **經 Tailscale 用手機連。** 程式只聽 `127.0.0.1`，由 `tailscale serve` 提供 HTTPS。只有擁有這台電腦的 Tailscale 帳號能進，沒有 token、沒有密碼、不開對外連接埠。掃側邊欄的 QR Code 就能連。
 - **預設關閉。** 每次啟動程式，遠端都是關的。
 - **真的終端機。** vim、nano 這類全螢幕程式都能用，桌面和手機都一樣。
-- **適合手機的終端機。** 功能鍵列（Esc、Ctrl、Alt、Tab、引號、路徑分隔、方向鍵）、雙指改字體大小、拖曳捲動歷史。
+- **適合手機的終端機。** 功能鍵列（Esc、Ctrl、Fn、Tab、引號、路徑分隔、方向鍵）、雙指改字體大小、拖曳捲動歷史。
 - **檔案傳輸。** 在 shell 輸入 `uuu` 選檔案上傳到目前資料夾，輸入 `ddd <路徑>` 下載檔案或資料夾（打成 zip）。會開你輸入指令那個畫面的檔案選擇器。
 - **指令紀錄。** 打過的指令預設保留 3 天（0 到 365，可在側邊欄調整）。看起來像密碼的行（password、token、api key）一律不存。
 - **用你自己的 shell，原生的。** 是真的 shell，不是模擬。PowerShell 的語法顏色由 PSReadLine 自己處理，套柔和粉彩主題，不會改你的 profile。
@@ -119,7 +119,7 @@ MIT, see [LICENSE](LICENSE). Bundled fonts and libraries keep their own licenses
 | 電腦上開的連接埠    | 沒有，只聽 `127.0.0.1`，由 `tailscale serve` 轉                                                   | sshd 的連接埠             | 你指定的連接埠                        | 你指定的連接埠                               |
 | HTTPS               | 有，由 `tailscale serve` 提供                                                                     | SSH 本身加密              | 要自己開                              | 要自己開，預設明文                           |
 | 檔案傳輸            | 內建：`uuu` 與 `ddd` 開檔案選擇器                                                                 | `scp` 與 `sftp`，整個帳號 | ZMODEM 或 trzsz，shell 裡要裝對應工具 | 沒有列出                                     |
-| 手機端              | 瀏覽器頁面，有功能鍵列（Esc、Ctrl、Alt、方向鍵）                                                  | 要裝 SSH App              | 瀏覽器                                | 瀏覽器                                       |
+| 手機端              | 瀏覽器頁面，有功能鍵列（Esc、Ctrl、Fn、Tab、方向鍵）                                              | 要裝 SSH App              | 瀏覽器                                | 瀏覽器                                       |
 | 比較弱的地方        | 電腦與手機都要 Tailscale、電腦要開著、`uuu` 與 `ddd` 只支援 PowerShell、bash、zsh、安裝檔還沒簽章 | 要有 SSH 伺服器與金鑰設定 | 安全要自己處理                        | 安全要自己處理                               |
 
 依各專案自己的 README 與文件整理，2026 年 12 月。OpenSSH 與 ttyd 歷史更久、驗證更廣。不想用 Tailscale 就選它們。

@@ -311,8 +311,8 @@ window.pocketBacklog = null;
 for (const event of queued) {
 	handlers.message(event);
 }
-// Shared with the desktop window: key row (Esc, Ctrl, Alt, Tab, quote, path separator, arrows) and pinch to change font size.
-// 與桌面視窗共用：功能鍵列（Esc、Ctrl、Alt、Tab、引號、路徑分隔、方向鍵）與雙指縮放字體。
+// Shared with the desktop window: key row (Esc, Ctrl, Alt, Fn, arrows) and pinch to change font size.
+// 與桌面視窗共用：功能鍵列（Esc、Ctrl、Alt、Fn、方向鍵）與雙指縮放字體。
 TermExtras.attach({
 	term: term,
 	fit: noFit,

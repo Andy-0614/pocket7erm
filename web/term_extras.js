@@ -1,6 +1,6 @@
-// 原生 js。終端機的手機輔助：按鍵列（Esc、可黏住的 Ctrl、Alt、Tab、引號、路徑分隔、四個方向鍵）與雙指縮放字體。
-// Home、End 用 Ctrl+A、Ctrl+E 代替。
-// Ctrl、Alt 可以和方向鍵組合，例如 Ctrl+Alt+上 送出 ESC [ 1 ; 7 A。
+// 原生 js。終端機的手機輔助：按鍵列（Esc、可黏住的 Ctrl、Fn、Tab、引號、路徑分隔、四個方向鍵）與雙指縮放字體。
+// Fn 是黏住的修飾鍵：Fn 加數字鍵是 F1 到 F12，Fn 加方向鍵是 Home、End、PgUp、PgDn。
+// Ctrl 可以和方向鍵組合，例如 Ctrl+上 送出 ESC [ 1 ; 5 A。
 // 視窗內的終端機與瀏覽器終端機頁面共用這一份。
 "use strict";
 
@@ -34,13 +34,13 @@ window.TermExtras = (function () {
 	const MIN_SIZE = 8;
 	const MAX_SIZE = 32;
 
-	// 按鍵列。type: "mod" 是 Ctrl、Alt 這類按一下黏住、下一個鍵才生效的修飾鍵；
+	// 按鍵列。type: "mod" 是 Ctrl、Fn 這類按一下黏住、下一個鍵才生效的修飾鍵；
 	// "csi" 是方向、Home 這類會帶修飾鍵的鍵（xterm 格式 ESC [ 1 ; 修飾 終止字元）；
 	// 其餘直接送 seq。
 	const KEYS = [
 		{ label: "Esc", seq: "\x1b" },
 		{ label: "Ctrl", type: "mod", mod: "ctrl" },
-		{ label: "Alt", type: "mod", mod: "alt" },
+		{ label: "Fn", type: "mod", mod: "fn" },
 		// Tab completes names in the shell, and phone keyboards have no Tab.
 		// Tab 在 shell 裡補全名稱，手機鍵盤沒有 Tab。
 		{ label: "Tab", seq: "\t" },
@@ -56,6 +56,7 @@ window.TermExtras = (function () {
 			number: "1",
 			final: "D",
 			icon: "\u2190",
+			fn: { number: "1", final: "H" },
 		},
 		{
 			label: "Right",
@@ -63,6 +64,7 @@ window.TermExtras = (function () {
 			number: "1",
 			final: "C",
 			icon: "\u2192",
+			fn: { number: "1", final: "F" },
 		},
 		{
 			label: "Up",
@@ -70,6 +72,7 @@ window.TermExtras = (function () {
 			number: "1",
 			final: "A",
 			icon: "\u2191",
+			fn: { number: "5", final: "~" },
 		},
 		{
 			label: "Down",
@@ -77,30 +80,36 @@ window.TermExtras = (function () {
 			number: "1",
 			final: "B",
 			icon: "\u2193",
+			fn: { number: "6", final: "~" },
 		},
 	];
 
-	/** xterm 的修飾鍵代碼：1 + Alt(2) + Ctrl(4)。Ctrl+Alt 是 7，Ctrl 是 5，Alt 是 3。 */
-	function modifierCode(ctrl, alt) {
-		let code = 1;
-		if (alt) {
-			code = code + 2;
-		}
-		if (ctrl) {
-			code = code + 4;
-		}
-		return code;
-	}
+	// Fn 按住時，數字鍵變功能鍵：1 到 9 是 F1 到 F9，0 是 F10，- 是 F11，= 是 F12
+	const FN_KEYS = {
+		1: "\x1bOP",
+		2: "\x1bOQ",
+		3: "\x1bOR",
+		4: "\x1bOS",
+		5: "\x1b[15~",
+		6: "\x1b[17~",
+		7: "\x1b[18~",
+		8: "\x1b[19~",
+		9: "\x1b[20~",
+		0: "\x1b[21~",
+		"-": "\x1b[23~",
+		"=": "\x1b[24~",
+	};
 
 	/** 方向鍵等 CSI 鍵的序列。沒有修飾鍵時用最短寫法（ESC [ A），有修飾鍵加 1;代碼。 */
-	function csiSequence(key, ctrl, alt) {
-		if (!ctrl && !alt) {
+	function csiSequence(key, ctrl) {
+		if (!ctrl) {
 			if (key.number === "1") {
 				return "\x1b[" + key.final;
 			}
 			return "\x1b[" + key.number + key.final;
 		}
-		return "\x1b[" + key.number + ";" + modifierCode(ctrl, alt) + key.final;
+		// xterm modifier code: 1 + Ctrl(4) = 5. xterm 的修飾鍵代碼：1 + Ctrl(4) = 5。
+		return "\x1b[" + key.number + ";5" + key.final;
 	}
 
 	function loadSize(fallback) {
@@ -138,7 +147,7 @@ window.TermExtras = (function () {
 			term.options.fontSize = size;
 			fit.fit();
 		});
-		const state = { ctrl: false, alt: false };
+		const state = { ctrl: false, fn: false };
 		const modButtons = [];
 
 		function refreshMods() {
@@ -149,22 +158,24 @@ window.TermExtras = (function () {
 
 		function clearMods() {
 			state.ctrl = false;
-			state.alt = false;
+			state.fn = false;
 			refreshMods();
 		}
 
-		/** 打字（含手機鍵盤）：黏住的 Ctrl、Alt 套在這個字上。Alt 是前面加 ESC。 */
+		/** 打字（含手機鍵盤）：黏住的 Ctrl 套在這個字上。 */
 		function typed(data) {
 			// The page may veto automatic terminal replies (see remote.js). 頁面可以擋掉終端機的自動回覆（見 remote.js）。
 			if (options.ignoreInput && options.ignoreInput(data)) {
 				return;
 			}
+			if (state.fn && FN_KEYS[data]) {
+				clearMods();
+				options.send(FN_KEYS[data]);
+				return;
+			}
 			let out = data;
 			if (state.ctrl) {
 				out = toControl(out);
-			}
-			if (state.alt) {
-				out = "\x1b" + out;
 			}
 			clearMods();
 			options.send(out);
@@ -199,7 +210,12 @@ window.TermExtras = (function () {
 				});
 			} else if (key.type === "csi") {
 				button.addEventListener("click", () => {
-					options.send(csiSequence(key, state.ctrl, state.alt));
+					// Fn 加方向鍵：左 Home、右 End、上 PgUp、下 PgDn
+					let target = key;
+					if (state.fn) {
+						target = key.fn;
+					}
+					options.send(csiSequence(target, state.ctrl));
 					clearMods();
 					term.focus();
 				});
