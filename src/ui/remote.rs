@@ -49,8 +49,55 @@ const XTERM_CSS: &str = include_str!("../../web/vendor/xterm.css");
 const TRANSFER_JS: &str = include_str!("../../web/transfer.js");
 const EXTRAS_JS: &str = include_str!("../../web/term_extras.js");
 const FAVICON: &str = include_str!("../../web/favicon.svg");
-const MONO_FONT: &[u8] = include_bytes!("../../web/vendor/fonts/AnnotationMono-VF.ttf");
-const CJK_FONT: &[u8] = include_bytes!("../../web/vendor/fonts/jf-openhuninn-2.1.ttf");
+const FONTS_CSS: &str = include_str!("../../web/vendor/fonts/slices/fonts.css");
+/// Font slices: ASCII of the mono font, then the CJK font cut by how common a character is.
+/// 字型分片：等寬字型的 ASCII，以及依常用度切開的中文字型。
+const FONT_SLICES: [(&str, &[u8]); 11] = [
+	(
+		"AnnotationMono-ascii.woff2",
+		include_bytes!("../../web/vendor/fonts/slices/AnnotationMono-ascii.woff2"),
+	),
+	(
+		"jf-openhuninn-01.woff2",
+		include_bytes!("../../web/vendor/fonts/slices/jf-openhuninn-01.woff2"),
+	),
+	(
+		"jf-openhuninn-02.woff2",
+		include_bytes!("../../web/vendor/fonts/slices/jf-openhuninn-02.woff2"),
+	),
+	(
+		"jf-openhuninn-03.woff2",
+		include_bytes!("../../web/vendor/fonts/slices/jf-openhuninn-03.woff2"),
+	),
+	(
+		"jf-openhuninn-04.woff2",
+		include_bytes!("../../web/vendor/fonts/slices/jf-openhuninn-04.woff2"),
+	),
+	(
+		"jf-openhuninn-05.woff2",
+		include_bytes!("../../web/vendor/fonts/slices/jf-openhuninn-05.woff2"),
+	),
+	(
+		"jf-openhuninn-06.woff2",
+		include_bytes!("../../web/vendor/fonts/slices/jf-openhuninn-06.woff2"),
+	),
+	(
+		"jf-openhuninn-07.woff2",
+		include_bytes!("../../web/vendor/fonts/slices/jf-openhuninn-07.woff2"),
+	),
+	(
+		"jf-openhuninn-08.woff2",
+		include_bytes!("../../web/vendor/fonts/slices/jf-openhuninn-08.woff2"),
+	),
+	(
+		"jf-openhuninn-09.woff2",
+		include_bytes!("../../web/vendor/fonts/slices/jf-openhuninn-09.woff2"),
+	),
+	(
+		"jf-openhuninn-10.woff2",
+		include_bytes!("../../web/vendor/fonts/slices/jf-openhuninn-10.woff2"),
+	),
+];
 
 /// Build the router. 建立路由。
 pub fn router(ctx: Arc<RemoteCtx>) -> Router {
@@ -68,8 +115,8 @@ pub fn router(ctx: Arc<RemoteCtx>) -> Router {
 		)
 		.route("/xterm.css", get(|| asset(XTERM_CSS, "text/css")))
 		.route("/favicon.svg", get(|| asset(FAVICON, "image/svg+xml")))
-		.route("/fonts/AnnotationMono-VF.ttf", get(|| font(MONO_FONT)))
-		.route("/fonts/jf-openhuninn-2.1.ttf", get(|| font(CJK_FONT)))
+		.route("/fonts/fonts.css", get(font_css))
+		.route("/fonts/{name}", get(font_slice))
 		.route("/ws", get(socket))
 		.route("/api/download", get(download))
 		.route("/api/upload", post(upload))
@@ -131,10 +178,30 @@ async fn asset(body: &'static str, mime: &'static str) -> Response {
 	secured(([(header::CONTENT_TYPE, mime)], body).into_response())
 }
 
+/// The font face list. Public, and cached like the fonts. 字型宣告清單：公開，快取方式跟字型一樣。
+async fn font_css() -> Response {
+	let mut response = secured(([(header::CONTENT_TYPE, "text/css")], FONTS_CSS).into_response());
+	response.headers_mut().insert(
+		header::CACHE_CONTROL,
+		HeaderValue::from_static("public, max-age=604800"),
+	);
+	response
+}
+
+/// One font slice by file name, 404 for anything else. 依檔名給一片字型，其他一律 404。
+async fn font_slice(axum::extract::Path(name): axum::extract::Path<String>) -> Response {
+	for (known, bytes) in FONT_SLICES {
+		if known == name {
+			return font(bytes).await;
+		}
+	}
+	StatusCode::NOT_FOUND.into_response()
+}
+
 /// Fonts are public and big, so let the phone cache them for a week.
 /// 字體是公開的又很大，讓手機快取一週。
 async fn font(bytes: &'static [u8]) -> Response {
-	let mut response = secured(([(header::CONTENT_TYPE, "font/ttf")], bytes).into_response());
+	let mut response = secured(([(header::CONTENT_TYPE, "font/woff2")], bytes).into_response());
 	response.headers_mut().insert(
 		header::CACHE_CONTROL,
 		HeaderValue::from_static("public, max-age=604800, immutable"),
@@ -609,7 +676,7 @@ mod tests {
 		assert!(rebound.starts_with("HTTP/1.1 403"), "{rebound}");
 		let font = fetch(
 			port,
-			"/fonts/AnnotationMono-VF.ttf",
+			"/fonts/AnnotationMono-ascii.woff2",
 			host,
 			Some("owner@example.com"),
 		)
