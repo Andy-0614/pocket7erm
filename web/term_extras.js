@@ -1,5 +1,5 @@
-// 原生 js。終端機的手機輔助：按鍵列（Esc、可黏住的 Ctrl、Alt、Fn、四個方向鍵）與雙指縮放字體。
-// Fn 是黏住的修飾鍵：Fn 加數字鍵是 F1 到 F12，Fn 加方向鍵是 Home、End、PgUp、PgDn。
+// 原生 js。終端機的手機輔助：按鍵列（Esc、可黏住的 Ctrl、Alt、Tab、引號、路徑分隔、四個方向鍵）與雙指縮放字體。
+// Home、End 用 Ctrl+A、Ctrl+E 代替。
 // Ctrl、Alt 可以和方向鍵組合，例如 Ctrl+Alt+上 送出 ESC [ 1 ; 7 A。
 // 視窗內的終端機與瀏覽器終端機頁面共用這一份。
 "use strict";
@@ -41,7 +41,9 @@ window.TermExtras = (function () {
 		{ label: "Esc", seq: "\x1b" },
 		{ label: "Ctrl", type: "mod", mod: "ctrl" },
 		{ label: "Alt", type: "mod", mod: "alt" },
-		{ label: "Fn", type: "mod", mod: "fn" },
+		// Tab completes names in the shell, and phone keyboards have no Tab.
+		// Tab 在 shell 裡補全名稱，手機鍵盤沒有 Tab。
+		{ label: "Tab", seq: "\t" },
 		// Quote and path separator: phone keyboards hide them on a second page. The separator key shows
 		// "\" on a Windows PC and "/" elsewhere (options.pathSeparator), so paths come out right.
 		// 引號與路徑分隔：手機鍵盤把它們藏在第二頁。分隔鍵在 Windows 電腦上是「\」，其他系統是「/」
@@ -54,7 +56,6 @@ window.TermExtras = (function () {
 			number: "1",
 			final: "D",
 			icon: "\u2190",
-			fn: { number: "1", final: "H" },
 		},
 		{
 			label: "Right",
@@ -62,7 +63,6 @@ window.TermExtras = (function () {
 			number: "1",
 			final: "C",
 			icon: "\u2192",
-			fn: { number: "1", final: "F" },
 		},
 		{
 			label: "Up",
@@ -70,7 +70,6 @@ window.TermExtras = (function () {
 			number: "1",
 			final: "A",
 			icon: "\u2191",
-			fn: { number: "5", final: "~" },
 		},
 		{
 			label: "Down",
@@ -78,25 +77,8 @@ window.TermExtras = (function () {
 			number: "1",
 			final: "B",
 			icon: "\u2193",
-			fn: { number: "6", final: "~" },
 		},
 	];
-
-	// Fn 按住時，數字鍵變功能鍵：1 到 9 是 F1 到 F9，0 是 F10，- 是 F11，= 是 F12
-	const FN_KEYS = {
-		1: "\x1bOP",
-		2: "\x1bOQ",
-		3: "\x1bOR",
-		4: "\x1bOS",
-		5: "\x1b[15~",
-		6: "\x1b[17~",
-		7: "\x1b[18~",
-		8: "\x1b[19~",
-		9: "\x1b[20~",
-		0: "\x1b[21~",
-		"-": "\x1b[23~",
-		"=": "\x1b[24~",
-	};
 
 	/** xterm 的修飾鍵代碼：1 + Alt(2) + Ctrl(4)。Ctrl+Alt 是 7，Ctrl 是 5，Alt 是 3。 */
 	function modifierCode(ctrl, alt) {
@@ -156,7 +138,7 @@ window.TermExtras = (function () {
 			term.options.fontSize = size;
 			fit.fit();
 		});
-		const state = { ctrl: false, alt: false, fn: false };
+		const state = { ctrl: false, alt: false };
 		const modButtons = [];
 
 		function refreshMods() {
@@ -168,7 +150,6 @@ window.TermExtras = (function () {
 		function clearMods() {
 			state.ctrl = false;
 			state.alt = false;
-			state.fn = false;
 			refreshMods();
 		}
 
@@ -176,11 +157,6 @@ window.TermExtras = (function () {
 		function typed(data) {
 			// The page may veto automatic terminal replies (see remote.js). 頁面可以擋掉終端機的自動回覆（見 remote.js）。
 			if (options.ignoreInput && options.ignoreInput(data)) {
-				return;
-			}
-			if (state.fn && FN_KEYS[data]) {
-				clearMods();
-				options.send(FN_KEYS[data]);
 				return;
 			}
 			let out = data;
@@ -223,12 +199,7 @@ window.TermExtras = (function () {
 				});
 			} else if (key.type === "csi") {
 				button.addEventListener("click", () => {
-					// Fn 加方向鍵：左 Home、右 End、上 PgUp、下 PgDn
-					let target = key;
-					if (state.fn) {
-						target = key.fn;
-					}
-					options.send(csiSequence(target, state.ctrl, state.alt));
+					options.send(csiSequence(key, state.ctrl, state.alt));
 					clearMods();
 					term.focus();
 				});
