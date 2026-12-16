@@ -38,6 +38,13 @@ socket.binaryType = "arraybuffer";
 // Loading cover: keys are ignored until the shell finished repainting (no output for a moment),
 // or after 6 seconds at most, so it can never get stuck.
 // 載入遮罩：shell 重畫完（一小段時間沒有新輸出）之前忽略按鍵，最久 6 秒，不會卡死。
+// The font list is big, so it is added without blocking the first paint. Text shows in the phone font until its slice arrives.
+// 字型清單很大，所以用不擋住首次繪製的方式加入。字的對應分片到之前，先用手機字型顯示。
+const fontLink = document.createElement("link");
+fontLink.rel = "stylesheet";
+fontLink.href = "/fonts/fonts.css";
+document.head.append(fontLink);
+
 const cover = document.getElementById("loading");
 document.getElementById("loading-text").textContent = TEXT.loading;
 let loading = true;

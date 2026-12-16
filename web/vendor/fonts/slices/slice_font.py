@@ -27,7 +27,16 @@ def big5_rank(code):
     return (2, code)
 
 
-ordered = other + sorted(hanset, key=big5_rank)
+# Characters the phone page itself shows go first, so a page with no typed Chinese needs only slice 1.
+# 手機頁面自己會顯示的字放最前面，這樣沒有輸入中文時只需要第 1 片。
+ui = set()
+for name in ("remote.html", "remote.js", "transfer.js", "term_extras.js"):
+    for char in open("web/" + name, encoding="utf-8").read():
+        if ord(char) > 0x7E and ord(char) in cmap:
+            ui.add(ord(char))
+rest_other = [c for c in other if c not in ui]
+rest_han = [c for c in sorted(hanset, key=big5_rank) if c not in ui]
+ordered = sorted(ui) + rest_other + rest_han
 SLICES = 10
 size = -(-len(ordered) // SLICES)
 
