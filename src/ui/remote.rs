@@ -102,6 +102,9 @@ const FONT_SLICES: [(&str, &[u8]); 11] = [
 
 /// Build the router. 建立路由。
 pub fn router(ctx: Arc<RemoteCtx>) -> Router {
+	// Compress in the background: the server starts at once, the first visit does not pay for it.
+	// 在背景壓縮：伺服器立刻啟動，第一次來訪也不用等。
+	std::thread::spawn(warm_up);
 	Router::new()
 		.route("/", get(page))
 		.route(
@@ -186,56 +189,153 @@ async fn page(State(ctx): State<Arc<RemoteCtx>>, headers: HeaderMap) -> Response
 	if let Some(refused) = deny(&ctx, &headers) {
 		return secured(refused);
 	}
-	text_reply(&headers, PAGE, "text/html; charset=utf-8")
+	text_reply(&headers, page_text(), "text/html; charset=utf-8")
 }
 
 async fn asset(headers: HeaderMap, body: &'static str, mime: &'static str) -> Response {
-	// Assets are public code, the page itself is behind the owner check.
-	// 靜態檔是公開程式碼；頁面本身才有擁有者檢查。
-	text_reply(&headers, body, mime)
+	// Assets are public code, the page itself is behind the owner check. Their address carries a hash of
+	// their content (?v=), so they can be cached for good: a changed file gets a new address.
+	// 靜態檔是公開程式碼；頁面本身才有擁有者檢查。它們的網址帶著內容雜湊（?v=），所以能永久快取：
+	// 檔案一改，網址就跟著變。
+	let mut response = text_reply(&headers, body, mime);
+	response.headers_mut().insert(
+		header::CACHE_CONTROL,
+		HeaderValue::from_static("public, max-age=31536000, immutable"),
+	);
+	response
 }
 
-/// Compressed copies, made once per text. A slow link pays for every byte, and xterm.js alone is 489 KB.
-/// 壓縮過的副本，每段文字只做一次。慢速連線每個位元組都要付出代價，光 xterm.js 就有 489 KB。
-fn gzipped(body: &'static str) -> Arc<Vec<u8>> {
-	static CACHE: OnceLock<Mutex<HashMap<usize, Arc<Vec<u8>>>>> = OnceLock::new();
+/// Which compression a browser asked for. 瀏覽器要求哪一種壓縮。
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Packing {
+	Brotli,
+	Gzip,
+}
+
+impl Packing {
+	fn label(self) -> &'static str {
+		match self {
+			Packing::Brotli => "br",
+			Packing::Gzip => "gzip",
+		}
+	}
+}
+
+type PackedCache = Mutex<HashMap<(usize, Packing), Arc<Vec<u8>>>>;
+
+/// Compressed copies, made once per text and kind. A slow link pays for every byte, and xterm.js alone is 489 KB.
+/// 壓縮過的副本，每段文字每種壓縮只做一次。慢速連線每個位元組都要付出代價，光 xterm.js 就有 489 KB。
+fn packed(body: &'static str, packing: Packing) -> Arc<Vec<u8>> {
+	static CACHE: OnceLock<PackedCache> = OnceLock::new();
 	let mut cache = CACHE
 		.get_or_init(|| Mutex::new(HashMap::new()))
 		.lock()
 		.unwrap_or_else(|poisoned| poisoned.into_inner());
-	let key = body.as_ptr() as usize;
+	let key = (body.as_ptr() as usize, packing);
 	if let Some(found) = cache.get(&key) {
 		return Arc::clone(found);
 	}
-	let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
-	let packed = encoder
-		.write_all(body.as_bytes())
-		.and_then(|()| encoder.finish())
-		.unwrap_or_default();
-	let packed = Arc::new(packed);
-	cache.insert(key, Arc::clone(&packed));
-	packed
+	let bytes = match packing {
+		Packing::Gzip => {
+			let mut encoder =
+				flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+			encoder
+				.write_all(body.as_bytes())
+				.and_then(|()| encoder.finish())
+				.unwrap_or_default()
+		}
+		Packing::Brotli => {
+			let mut out: Vec<u8> = Vec::new();
+			let mut input = body.as_bytes();
+			let params = brotli::enc::BrotliEncoderParams {
+				quality: 11,
+				..Default::default()
+			};
+			match brotli::BrotliCompress(&mut input, &mut out, &params) {
+				Ok(_) => out,
+				Err(_) => Vec::new(),
+			}
+		}
+	};
+	let bytes = Arc::new(bytes);
+	cache.insert(key, Arc::clone(&bytes));
+	bytes
 }
 
-/// A text reply, gzip when the browser accepts it. 文字回應；瀏覽器接受時用 gzip。
+/// Do all the compression now, so the first visitor does not wait for it.
+/// 現在就把壓縮全做完，第一個來的人才不用等。
+fn warm_up() {
+	let texts: [&'static str; 8] = [
+		page_text(),
+		REMOTE_JS,
+		EARLY_JS,
+		TRANSFER_JS,
+		XTERM_JS,
+		EXTRAS_JS,
+		XTERM_CSS,
+		FONTS_CSS,
+	];
+	for text in texts {
+		packed(text, Packing::Brotli);
+		packed(text, Packing::Gzip);
+	}
+}
+
+/// A short hash of every asset, so a changed file gets a new address and an old copy is never reused.
+/// 所有靜態檔的短雜湊：檔案一改就換新網址，不會用到舊的副本。
+fn asset_version() -> String {
+	let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+	let parts = [
+		REMOTE_JS,
+		EARLY_JS,
+		TRANSFER_JS,
+		XTERM_JS,
+		EXTRAS_JS,
+		XTERM_CSS,
+	];
+	for part in parts {
+		for byte in part.bytes() {
+			hash ^= u64::from(byte);
+			hash = hash.wrapping_mul(0x0100_0000_01b3);
+		}
+	}
+	format!("{hash:016x}")
+}
+
+/// The page with the asset hash filled in, made once. 填好靜態檔雜湊的頁面，只做一次。
+fn page_text() -> &'static str {
+	static TEXT: OnceLock<&'static str> = OnceLock::new();
+	TEXT.get_or_init(|| Box::leak(PAGE.replace("__V__", &asset_version()).into_boxed_str()))
+}
+
+/// A text reply: brotli or gzip when the browser accepts it. 文字回應；瀏覽器接受時用 brotli 或 gzip。
 fn text_reply(headers: &HeaderMap, body: &'static str, mime: &'static str) -> Response {
-	let accepts = headers
+	let accepted = headers
 		.get(header::ACCEPT_ENCODING)
 		.and_then(|value| value.to_str().ok())
-		.is_some_and(|value| value.contains("gzip"));
-	let packed = gzipped(body);
-	if accepts && !packed.is_empty() {
-		return secured(
-			(
-				[
-					(header::CONTENT_TYPE, mime),
-					(header::CONTENT_ENCODING, "gzip"),
-					(header::VARY, "accept-encoding"),
-				],
-				packed.as_ref().clone(),
-			)
-				.into_response(),
-		);
+		.unwrap_or("");
+	let mut choice: Option<Packing> = None;
+	if accepted.contains("gzip") {
+		choice = Some(Packing::Gzip);
+	}
+	if accepted.contains("br") {
+		choice = Some(Packing::Brotli);
+	}
+	if let Some(packing) = choice {
+		let bytes = packed(body, packing);
+		if !bytes.is_empty() {
+			return secured(
+				(
+					[
+						(header::CONTENT_TYPE, mime),
+						(header::CONTENT_ENCODING, packing.label()),
+						(header::VARY, "accept-encoding"),
+					],
+					bytes.as_ref().clone(),
+				)
+					.into_response(),
+			);
+		}
 	}
 	secured(([(header::CONTENT_TYPE, mime)], body).into_response())
 }
@@ -723,6 +823,24 @@ mod tests {
 			"{} vs {}",
 			packed.len(),
 			plain.len()
+		);
+		let brotli = ask("Accept-Encoding: br, gzip\r\n").await;
+		let brotli_head = String::from_utf8_lossy(&brotli[..400]).to_lowercase();
+		assert!(
+			brotli_head.contains("content-encoding: br"),
+			"{brotli_head}"
+		);
+		assert!(brotli_head.contains("immutable"), "{brotli_head}");
+		assert!(brotli.len() < packed.len(), "brotli should beat gzip");
+		let page = fetch(port, "/", HOST, Some("owner@example.com")).await;
+		assert!(
+			page.contains("/xterm.js?v="),
+			"the page must carry the asset hash"
+		);
+		assert!(!page.contains("__V__"), "the placeholder must be filled in");
+		assert!(
+			page.to_lowercase().contains("no-store"),
+			"the page itself is never cached"
 		);
 	}
 
