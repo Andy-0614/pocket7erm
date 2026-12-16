@@ -1,6 +1,6 @@
 {
   "name": "pocket7erm",
-  "version": "0.4.15",
+  "version": "0.4.16",
   "description": "Dev-only checks for the web/ front end and docs (lint, format, duplicates, dead code). Not shipped. 前端與文件的開發用檢查工具，不會隨程式發布。",
   "scripts": {
     "format": "prettier --write web .github \"*.json\" \"*.md\" docs",

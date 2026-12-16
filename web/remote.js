@@ -122,9 +122,9 @@ function measureText() {
 	// 游標那一格也算，這樣剛出現提示符、還沒打字時，游標也看得到。
 	return { lastRow: lastRow, cells: Math.max(widest, buffer.cursorX + 1) };
 }
-// The white line sits under the last command, as wide as the widest text. The grid is cut to that
-// width too, so swiping sideways stops at the end of the longest text, not at the full shell width.
-// 白線貼在最後一行指令下面，寬度是最寬那行字。格子也裁到同樣寬度，所以左右滑只會滑到最長的字為止，
+// The white line sits under the last command. The grid is cut to the widest text (but never narrower
+// than the screen), so swiping sideways stops at the end of the longest text, not at the full shell width.
+// 白線貼在最後一行指令下面。格子裁到最寬的字（但不會比螢幕窄），所以左右滑只會滑到最長的字為止，
 // 不是整個 shell 的寬度。
 function placeEndLine() {
 	const screen = document.querySelector("#grid .xterm-screen");
@@ -136,7 +136,12 @@ function placeEndLine() {
 	const cellHeight = screen.offsetHeight / term.rows;
 	const text = measureText();
 	const grid = document.getElementById("grid");
-	grid.style.width = `${Math.ceil(text.cells * cellWidth)}px`;
+	// As wide as the screen, or as the widest text when that is wider. So the line always spans the
+	// screen, and swiping right stops at the end of the widest text.
+	// 跟螢幕一樣寬；最寬的字比螢幕寬時就用字寬。所以線永遠橫跨螢幕，右滑只會滑到最寬的字為止。
+	const room = scroller.clientWidth - 12;
+	const width = Math.max(Math.ceil(text.cells * cellWidth), room);
+	grid.style.width = `${width}px`;
 	endLine.hidden = buffer.viewportY !== buffer.baseY;
 	// Measured against the grid itself, because the screen sits inside the .xterm box.
 	// 對照 grid 本身量，因為 screen 在 .xterm 盒子裡面。
@@ -144,7 +149,7 @@ function placeEndLine() {
 	const screenRect = screen.getBoundingClientRect();
 	endLine.style.top = `${screenRect.top - gridRect.top + (text.lastRow + 1) * cellHeight}px`;
 	endLine.style.left = `${screenRect.left - gridRect.left}px`;
-	endLine.style.width = `${Math.ceil(text.cells * cellWidth)}px`;
+	endLine.style.width = `${width}px`;
 }
 term.onScroll(placeEndLine);
 // Keep the cursor in view: scroll the grid so the cursor cell is visible, only when it is outside.
