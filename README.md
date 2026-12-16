@@ -26,7 +26,7 @@ A small Windows tray app that gives your PC a persistent shell (PowerShell on Wi
 
 Two commands typed in the shell, like `rz` and `sz`, but they open a real file picker:
 
-- **`uuu`** (upload): opens the file picker of the screen you typed it on. On the phone that is the system picker, on the PC window it is File Explorer. The files you pick are saved in the shell's current folder. A taken name becomes `name (1).ext`, nothing is overwritten.
+- **`uuu`** (upload): opens the file picker of the screen you typed it on. On the phone that is the system picker, on the PC window it is File Explorer. On the phone, after you pick files the command line becomes `uuu name1 name2`, and Enter uploads them. The files are saved in the shell's current folder. A taken name becomes `name (1).ext`, nothing is overwritten.
 - **`ddd <path>...`** (download): on the phone, the file is downloaded. A folder, or several items, come as one zip. In the PC window, File Explorer shows the item.
 
 It answers on the screen where you typed the command, so typing on the phone never opens a dialog on the PC. Uploads are limited to 2 GB each. The commands see the same files as your shell, so there is no extra folder to set up.
@@ -101,7 +101,7 @@ MIT, see [LICENSE](LICENSE). Bundled fonts and libraries keep their own licenses
 
 在 shell 輸入兩個指令，像 `rz` 與 `sz`，但會開真正的檔案選擇器：
 
-- **`uuu`**（上傳）：在你輸入指令的那個畫面開檔案選擇器。手機是系統選擇器，電腦視窗是檔案總管。選好的檔案存到 shell 目前所在的資料夾。名稱被占用會變成 `名稱 (1).副檔名`，不會覆蓋。
+- **`uuu`**（上傳）：在你輸入指令的那個畫面開檔案選擇器。手機是系統選擇器，電腦視窗是檔案總管。在手機上，選好檔案後命令列會變成 `uuu 檔名1 檔名2`，按 Enter 才上傳。檔案存到 shell 目前所在的資料夾。名稱被占用會變成 `名稱 (1).副檔名`，不會覆蓋。
 - **`ddd <路徑>...`**（下載）：在手機上就下載。資料夾或多個項目會打成一個 zip。在電腦視窗則是用檔案總管顯示該項目。
 
 指令只在你輸入的那個畫面回應，所以在手機輸入不會在電腦跳出視窗。單檔上傳上限 2 GB。指令看到的檔案跟你的 shell 一樣，不用另外設定資料夾。

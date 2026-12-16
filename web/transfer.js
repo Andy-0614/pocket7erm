@@ -11,15 +11,8 @@
 (function () {
 	// Two languages only. 只有兩種語系。
 	let TRANSFER_TEXT = {
-		pick: "Choose files to save in",
 		choose: "Choose files",
-		ready: "Ready to download:",
-		zip: "(zip)",
 		download: "Download",
-		close: "Close",
-		sending: "Uploading",
-		saved: "Saved",
-		as: "as",
 		errors: {
 			bad_filename: "That file name is not allowed.",
 			not_found: "Not found in the shell's folder.",
@@ -34,15 +27,8 @@
 	};
 	if (navigator.language.toLowerCase().startsWith("zh")) {
 		TRANSFER_TEXT = {
-			pick: "選擇要存到這個資料夾的檔案：",
 			choose: "選擇檔案",
-			ready: "可以下載：",
-			zip: "（zip）",
 			download: "下載",
-			close: "關閉",
-			sending: "上傳中",
-			saved: "已存",
-			as: "存成",
 			errors: {
 				bad_filename: "這個檔名不能用。",
 				not_found: "在 shell 所在的資料夾找不到。",
@@ -64,14 +50,12 @@
 		upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
 		download:
 			'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
-		x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
 	};
 
 	const bar = document.getElementById("transfer");
 	const textEl = document.getElementById("transfer-text");
 	const progress = document.getElementById("transfer-progress");
 	const action = document.getElementById("transfer-action");
-	const closeButton = document.getElementById("transfer-close");
 	const picker = document.getElementById("transfer-picker");
 
 	// The offer on screen: { kind: "u" | "d", token }. 畫面上的邀請
@@ -101,21 +85,36 @@
 		}
 	}
 
+	// Keep printable characters only, and no quotes. 只留可顯示字元，並去掉引號。
+	function plainName(name) {
+		let out = "";
+		for (const char of name) {
+			const code = char.codePointAt(0);
+			if (code < 32 || code === 127 || char === "'") {
+				out += "_";
+			} else {
+				out += char;
+			}
+		}
+		return out;
+	}
+
 	function say(text) {
 		textEl.textContent = text;
 		bar.hidden = false;
 	}
+	// An error stays for a few seconds, then the bar goes away by itself. 錯誤訊息停幾秒，列會自己消失。
 	function sayError(code) {
 		say(TRANSFER_TEXT.errors[code] || TRANSFER_TEXT.errors.io);
+		setTimeout(() => {
+			bar.hidden = true;
+			textEl.textContent = "";
+		}, 5000);
 	}
 	function setAction(iconName, label) {
 		action.replaceChildren(icon(iconName), document.createTextNode(label));
 		action.hidden = false;
-	}
-	function hide() {
-		bar.hidden = true;
-		progress.hidden = true;
-		current = null;
+		bar.hidden = false;
 	}
 
 	// A key press or tap just before the offer lets the browser open a file picker or start a download
@@ -149,17 +148,8 @@
 				}
 			});
 			request.addEventListener("load", () => {
-				const data = parseJson(request.responseText);
-				if (request.status === 200) {
-					if (data.name && data.name !== file.name) {
-						say(
-							`${TRANSFER_TEXT.saved}: ${file.name} ${TRANSFER_TEXT.as} ${data.name}`,
-						);
-					} else {
-						say(`${TRANSFER_TEXT.saved}: ${file.name}`);
-					}
-				} else {
-					sayError(data.error || "io");
+				if (request.status !== 200) {
+					sayError(parseJson(request.responseText).error || "io");
 				}
 				resolve();
 			});
@@ -167,18 +157,28 @@
 				sayError("network");
 				resolve();
 			});
-			say(`${TRANSFER_TEXT.sending}: ${file.name}`);
+			bar.hidden = false;
 			progress.hidden = false;
 			progress.value = 0;
 			request.send(file);
 		});
 	}
 
+	// Files chosen on the phone wait here until the user sends `uuu <names>` with Enter.
+	// 在手機選好的檔案先放這裡，等使用者按 Enter 送出 `uuu <檔名>`。
+	let pending = null;
+	// Types text into the shell without Enter, set by remote.js. 把文字打進 shell 但不按 Enter，由 remote.js 設定。
+	let typeIntoShell = () => {};
+
 	async function uploadAll(files, token) {
+		textEl.textContent = "";
 		for (const file of files) {
 			await sendOne(file, token);
 		}
 		progress.hidden = true;
+		if (textEl.textContent === "") {
+			bar.hidden = true;
+		}
 	}
 
 	action.addEventListener("click", () => {
@@ -191,49 +191,60 @@
 			startDownload(current.token);
 		}
 	});
-	closeButton.addEventListener("click", hide);
-	closeButton.replaceChildren(icon("x"));
-	closeButton.setAttribute("aria-label", TRANSFER_TEXT.close);
 	picker.addEventListener("change", () => {
 		const chosen = Array.from(picker.files);
 		picker.value = "";
-		if (current && current.kind === "u") {
-			uploadAll(chosen, current.token);
+		if (chosen.length === 0) {
+			bar.hidden = true;
+			return;
 		}
+		pending = chosen;
+		bar.hidden = true;
+		// The command line becomes `uuu name1 name2`; Enter sends it. Control characters and quotes
+		// are dropped so a strange name can never press Enter or end the quoting by itself.
+		// 命令列變成 `uuu 檔名1 檔名2`，按 Enter 才送出。控制字元與引號會拿掉，怪名字不會自己按 Enter 或結束引號。
+		const names = chosen.map((file) => `'${plainName(file.name)}'`);
+		typeIntoShell(`uuu ${names.join(" ")}`);
 	});
 
 	// An offer from the PC: { k: "u" | "d" | "e", t: token, n: name or error code, z: zip }.
 	// 電腦送來的邀請：{ k: "u" | "d" | "e", t: token, n: 名稱或錯誤代碼, z: 是否為 zip }。
 	window.PocketTransfer = {
+		setTyper: (typer) => {
+			typeIntoShell = typer;
+		},
 		offer: (text) => {
 			const offer = parseJson(text);
+			textEl.textContent = "";
+			progress.hidden = true;
 			if (offer.k === "e") {
 				current = null;
 				action.hidden = true;
-				progress.hidden = true;
+				pending = null;
 				sayError(offer.n);
 				return;
 			}
-			progress.hidden = true;
-			if (offer.k === "u") {
+			if (offer.k === "u" && pending) {
+				// The second `uuu`, with the chosen names: send them now.
+				// 第二次的 `uuu`（帶著選好的檔名）：現在上傳。
+				const files = pending;
+				pending = null;
+				action.hidden = true;
+				uploadAll(files, offer.t);
+			} else if (offer.k === "u") {
 				current = { kind: "u", token: offer.t };
-				say(`${TRANSFER_TEXT.pick} ${offer.n}`);
 				// Typing the command is the tap that lets the page open the picker by itself; the button shows only if the browser refuses.
 				// 輸入指令就是讓頁面能自己開選擇器的那一下點擊；瀏覽器不允許時才顯示按鈕。
 				if (hasGesture()) {
-					action.hidden = true;
+					bar.hidden = true;
 					picker.click();
 				} else {
 					setAction("upload", TRANSFER_TEXT.choose);
 				}
 			} else if (offer.k === "d") {
 				current = { kind: "d", token: offer.t };
-				say(`${TRANSFER_TEXT.ready} ${offer.n}`);
-				if (offer.z) {
-					say(`${TRANSFER_TEXT.ready} ${offer.n} ${TRANSFER_TEXT.zip}`);
-				}
 				if (hasGesture()) {
-					action.hidden = true;
+					bar.hidden = true;
 					startDownload(offer.t);
 				} else {
 					setAction("download", TRANSFER_TEXT.download);

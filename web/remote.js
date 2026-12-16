@@ -181,6 +181,12 @@ socket.addEventListener("message", (event) => {
 	}
 	term.write(bytes, followCursor);
 });
+// `uuu` types the chosen file names into the shell. `uuu` 會把選好的檔名打進 shell。
+PocketTransfer.setTyper((text) => {
+	if (socket.readyState === WebSocket.OPEN) {
+		socket.send(`i${text}`);
+	}
+});
 socket.addEventListener("close", () => {
 	bar.textContent = TEXT.lost;
 	finishLoading();
