@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["web/app.js", "web/remote.js", "web/transfer.js", "web/term_extras.js"],
+  "entry": ["web/app.js", "web/remote.js", "web/transfer.js", "web/early.js", "web/term_extras.js"],
   "project": ["web/**/*.js"],
   "ignore": ["web/vendor/**"]
 }

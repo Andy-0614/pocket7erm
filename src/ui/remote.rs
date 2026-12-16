@@ -44,6 +44,7 @@ pub struct RemoteCtx {
 
 const PAGE: &str = include_str!("../../web/remote.html");
 const REMOTE_JS: &str = include_str!("../../web/remote.js");
+const EARLY_JS: &str = include_str!("../../web/early.js");
 const XTERM_JS: &str = include_str!("../../web/vendor/xterm.js");
 const XTERM_CSS: &str = include_str!("../../web/vendor/xterm.css");
 const TRANSFER_JS: &str = include_str!("../../web/transfer.js");
@@ -110,6 +111,10 @@ pub fn router(ctx: Arc<RemoteCtx>) -> Router {
 		.route(
 			"/transfer.js",
 			get(|headers: HeaderMap| asset(headers, TRANSFER_JS, "text/javascript")),
+		)
+		.route(
+			"/early.js",
+			get(|headers: HeaderMap| asset(headers, EARLY_JS, "text/javascript")),
 		)
 		.route(
 			"/xterm.js",

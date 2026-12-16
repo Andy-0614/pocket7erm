@@ -32,8 +32,14 @@ const scroller = document.getElementById("term");
 
 // wss only: the page itself was served over https by Tailscale.
 // 只用 wss：頁面本身就是 Tailscale 提供的 https。
-const socket = new WebSocket(`wss://${location.host}/ws`);
+// early.js (in the head) already opened the socket. early.js（在 head 裡）已經開好連線。
+const socket = window.pocketSocket;
 socket.binaryType = "arraybuffer";
+const handlers = {};
+function on(type, handler) {
+	handlers[type] = handler;
+	socket.addEventListener(type, handler);
+}
 
 // Loading cover: keys are ignored until the shell finished repainting (no output for a moment),
 // or after 6 seconds at most, so it can never get stuck.
@@ -145,12 +151,12 @@ function ping() {
 }
 setInterval(ping, 5000);
 
-socket.addEventListener("open", () => {
+on("open", () => {
 	showBar();
 	ping();
 	waitQuiet();
 });
-socket.addEventListener("message", (event) => {
+on("message", (event) => {
 	if (typeof event.data === "string") {
 		if (event.data.startsWith("p")) {
 			// Answer to our ping. 這是對我們 ping 的回應
@@ -194,10 +200,23 @@ PocketTransfer.setTyper((text) => {
 		socket.send(`i${text}`);
 	}
 });
-socket.addEventListener("close", () => {
+on("close", () => {
 	bar.textContent = TEXT.lost;
 	finishLoading();
 });
+// The socket may have opened, or even sent data, while the scripts were still loading: catch up.
+// 腳本還在載入時，連線可能已經開了、甚至已經收到資料：在這裡補上。
+if (socket.readyState === WebSocket.OPEN) {
+	handlers.open();
+}
+if (socket.readyState === WebSocket.CLOSED) {
+	handlers.close();
+}
+const queued = window.pocketBacklog || [];
+window.pocketBacklog = null;
+for (const event of queued) {
+	handlers.message(event);
+}
 // Shared with the desktop window: key row (Esc, Ctrl, Alt, Fn, arrows) and pinch to change font size.
 // 與桌面視窗共用：功能鍵列（Esc、Ctrl、Alt、Fn、方向鍵）與雙指縮放字體。
 TermExtras.attach({

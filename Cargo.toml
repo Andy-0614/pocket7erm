@@ -3,7 +3,7 @@
 [package]
 # Package name, also the built binary name (pocket7erm.exe). / 套件名稱，也是編譯出來的執行檔名稱（pocket7erm.exe）
 name = "pocket7erm"
-version = "0.4.5"
+version = "0.4.6"
 # 2024 是目前的 edition，新專案直接用
 edition = "2024"
 # 最低需要的 rustc 版本，太舊的編譯器會直接報錯而不是亂編
