@@ -137,6 +137,18 @@ fitViewport();
 // 給共用工具用的假 fit：只重新量測，不改格子數。
 const noFit = { fit: () => followCursor() };
 
+// The server fills in this PC's folder separator. Anything else (not filled in, missing) falls back to "/":
+// a wrong one does no harm, the shell on the PC reads both.
+// 伺服器會填入這台電腦的資料夾分隔字元。其他情況（沒被填入、讀不到）一律用「/」：
+// 打錯也沒關係，電腦上的 shell 兩種都看得懂。
+function pathSeparator() {
+	const meta = document.querySelector('meta[name="path-separator"]');
+	if (meta && meta.content === "\\") {
+		return "\\";
+	}
+	return "/";
+}
+
 // While old output is replayed, the terminal answers old questions in it (cursor position, focus).
 // Those answers are stale: typed into the shell they show up as garbage and eat real keys.
 // 重播舊輸出時，終端機會回答裡面舊的詢問（游標位置、焦點）。這些回答已過期，送進 shell 會變亂碼並吃掉真正的按鍵。
@@ -235,7 +247,7 @@ TermExtras.attach({
 	term: term,
 	fit: noFit,
 	scroller: scroller,
-	pathSeparator: document.querySelector('meta[name="path-separator"]').content,
+	pathSeparator: pathSeparator(),
 	send: (keys) => {
 		// Terminal answers (startup question of a new shell) must pass even while loading.
 		// 終端機的回答（新 shell 啟動時的詢問）載入中也要放行。
