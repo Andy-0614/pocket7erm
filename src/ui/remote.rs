@@ -7,16 +7,16 @@
 // 每個請求都要帶 Tailscale 登入標頭且等於已存的擁有者雜湊，Host 必須是這台電腦的 Tailscale 名稱，否則回 403。
 
 use std::collections::HashMap;
-use std::io;
+use std::io::{self, Write};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
-use axum::response::{Html, IntoResponse, Response};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use futures_util::StreamExt;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -103,18 +103,30 @@ const FONT_SLICES: [(&str, &[u8]); 11] = [
 pub fn router(ctx: Arc<RemoteCtx>) -> Router {
 	Router::new()
 		.route("/", get(page))
-		.route("/remote.js", get(|| asset(REMOTE_JS, "text/javascript")))
+		.route(
+			"/remote.js",
+			get(|headers: HeaderMap| asset(headers, REMOTE_JS, "text/javascript")),
+		)
 		.route(
 			"/transfer.js",
-			get(|| asset(TRANSFER_JS, "text/javascript")),
+			get(|headers: HeaderMap| asset(headers, TRANSFER_JS, "text/javascript")),
 		)
-		.route("/xterm.js", get(|| asset(XTERM_JS, "text/javascript")))
+		.route(
+			"/xterm.js",
+			get(|headers: HeaderMap| asset(headers, XTERM_JS, "text/javascript")),
+		)
 		.route(
 			"/term_extras.js",
-			get(|| asset(EXTRAS_JS, "text/javascript")),
+			get(|headers: HeaderMap| asset(headers, EXTRAS_JS, "text/javascript")),
 		)
-		.route("/xterm.css", get(|| asset(XTERM_CSS, "text/css")))
-		.route("/favicon.svg", get(|| asset(FAVICON, "image/svg+xml")))
+		.route(
+			"/xterm.css",
+			get(|headers: HeaderMap| asset(headers, XTERM_CSS, "text/css")),
+		)
+		.route(
+			"/favicon.svg",
+			get(|headers: HeaderMap| asset(headers, FAVICON, "image/svg+xml")),
+		)
 		.route("/fonts/fonts.css", get(font_css))
 		.route("/fonts/{name}", get(font_slice))
 		.route("/ws", get(socket))
@@ -169,18 +181,63 @@ async fn page(State(ctx): State<Arc<RemoteCtx>>, headers: HeaderMap) -> Response
 	if let Some(refused) = deny(&ctx, &headers) {
 		return secured(refused);
 	}
-	secured(Html(PAGE).into_response())
+	text_reply(&headers, PAGE, "text/html; charset=utf-8")
 }
 
-async fn asset(body: &'static str, mime: &'static str) -> Response {
+async fn asset(headers: HeaderMap, body: &'static str, mime: &'static str) -> Response {
 	// Assets are public code, the page itself is behind the owner check.
 	// 靜態檔是公開程式碼；頁面本身才有擁有者檢查。
+	text_reply(&headers, body, mime)
+}
+
+/// Compressed copies, made once per text. A slow link pays for every byte, and xterm.js alone is 489 KB.
+/// 壓縮過的副本，每段文字只做一次。慢速連線每個位元組都要付出代價，光 xterm.js 就有 489 KB。
+fn gzipped(body: &'static str) -> Arc<Vec<u8>> {
+	static CACHE: OnceLock<Mutex<HashMap<usize, Arc<Vec<u8>>>>> = OnceLock::new();
+	let mut cache = CACHE
+		.get_or_init(|| Mutex::new(HashMap::new()))
+		.lock()
+		.unwrap_or_else(|poisoned| poisoned.into_inner());
+	let key = body.as_ptr() as usize;
+	if let Some(found) = cache.get(&key) {
+		return Arc::clone(found);
+	}
+	let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+	let packed = encoder
+		.write_all(body.as_bytes())
+		.and_then(|()| encoder.finish())
+		.unwrap_or_default();
+	let packed = Arc::new(packed);
+	cache.insert(key, Arc::clone(&packed));
+	packed
+}
+
+/// A text reply, gzip when the browser accepts it. 文字回應；瀏覽器接受時用 gzip。
+fn text_reply(headers: &HeaderMap, body: &'static str, mime: &'static str) -> Response {
+	let accepts = headers
+		.get(header::ACCEPT_ENCODING)
+		.and_then(|value| value.to_str().ok())
+		.is_some_and(|value| value.contains("gzip"));
+	let packed = gzipped(body);
+	if accepts && !packed.is_empty() {
+		return secured(
+			(
+				[
+					(header::CONTENT_TYPE, mime),
+					(header::CONTENT_ENCODING, "gzip"),
+					(header::VARY, "accept-encoding"),
+				],
+				packed.as_ref().clone(),
+			)
+				.into_response(),
+		);
+	}
 	secured(([(header::CONTENT_TYPE, mime)], body).into_response())
 }
 
 /// The font face list. Public, and cached like the fonts. 字型宣告清單：公開，快取方式跟字型一樣。
-async fn font_css() -> Response {
-	let mut response = secured(([(header::CONTENT_TYPE, "text/css")], FONTS_CSS).into_response());
+async fn font_css(headers: HeaderMap) -> Response {
+	let mut response = text_reply(&headers, FONTS_CSS, "text/css");
 	response.headers_mut().insert(
 		header::CACHE_CONTROL,
 		HeaderValue::from_static("public, max-age=604800"),
@@ -627,6 +684,41 @@ mod tests {
 		let mut answer: Vec<u8> = Vec::new();
 		stream.read_to_end(&mut answer).await.expect("read");
 		String::from_utf8_lossy(&answer).to_string()
+	}
+
+	#[tokio::test]
+	async fn scripts_are_gzipped_only_when_the_browser_accepts_it() {
+		let port = start().await;
+		let ask = |encoding: &'static str| async move {
+			let mut stream = TcpStream::connect(("127.0.0.1", port))
+				.await
+				.expect("connect");
+			let request = format!(
+				"GET /xterm.js HTTP/1.1\r\nHost: {HOST}\r\nConnection: close\r\nTailscale-User-Login: owner@example.com\r\n{encoding}\r\n"
+			);
+			stream.write_all(request.as_bytes()).await.expect("write");
+			let mut answer: Vec<u8> = Vec::new();
+			stream.read_to_end(&mut answer).await.expect("read");
+			answer
+		};
+		let packed = ask("Accept-Encoding: gzip\r\n").await;
+		let plain = ask("").await;
+		let packed_head = String::from_utf8_lossy(&packed[..200]).to_lowercase();
+		assert!(
+			packed_head.contains("content-encoding: gzip"),
+			"{packed_head}"
+		);
+		assert!(
+			!String::from_utf8_lossy(&plain[..200])
+				.to_lowercase()
+				.contains("content-encoding")
+		);
+		assert!(
+			packed.len() * 2 < plain.len(),
+			"{} vs {}",
+			packed.len(),
+			plain.len()
+		);
 	}
 
 	async fn start() -> u16 {
