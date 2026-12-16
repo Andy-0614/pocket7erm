@@ -29,6 +29,27 @@ pub fn open_file(path: &Path) {
 	}
 }
 
+/// Show a file or folder in the system file manager, selected: File Explorer, Finder, or the folder
+/// in the default file manager on Linux. Not through a shell, so no console window flashes.
+/// 在系統的檔案管理員顯示檔案或資料夾並選取它：檔案總管、Finder，Linux 則開啟所在資料夾。
+/// 不經過 shell，所以不會閃出黑視窗。
+pub fn reveal(path: &Path) {
+	let mut command: Command;
+	if cfg!(windows) {
+		command = Command::new("explorer.exe");
+		command.arg(format!("/select,{}", path.display()));
+	} else if cfg!(target_os = "macos") {
+		command = Command::new("open");
+		command.arg("-R").arg(path);
+	} else {
+		command = Command::new("xdg-open");
+		command.arg(path.parent().unwrap_or(path));
+	}
+	if let Err(error) = command.spawn() {
+		tracing::warn!("cannot show {}: {error}", path.display());
+	}
+}
+
 /// Home folder of `user` from the text of /etc/passwd (field 6). Pure so it can be tested.
 /// 從 /etc/passwd 的文字找 `user` 的家目錄（第 6 欄）。寫成純函式方便測試。
 pub fn home_from_passwd(passwd: &str, user: &str) -> Option<String> {

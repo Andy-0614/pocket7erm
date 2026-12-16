@@ -22,10 +22,6 @@ shell = ""
 # How many days to remember typed commands; 0 keeps nothing. Secret-looking commands are never saved.
 history_days = 3
 
-# 檔案傳輸資料夾：手機只能在這個資料夾裡瀏覽、上傳、下載、改名、刪除，出不去。留空用預設的「下載/pocket7erm」（Windows 是 %USERPROFILE%\Downloads\pocket7erm）。
-# File transfer folder: the phone can only browse, upload, download, rename and delete inside it. Empty means Downloads/pocket7erm under your home folder.
-transfer_dir = ""
-
 # 上次選的使用者，程式會自動更新
 current_user = "me"
 

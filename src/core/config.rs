@@ -29,8 +29,6 @@ pub struct Config {
 	pub current_user: String,
 	/// 指令紀錄保留幾天，0 代表不保留
 	pub history_days: u32,
-	/// 檔案傳輸資料夾，手機只能碰這一個資料夾。留空用預設的「下載/pocket7erm」
-	pub transfer_dir: String,
 	/// 使用者清單
 	pub users: Vec<UserEntry>,
 }
@@ -44,7 +42,6 @@ impl Default for Config {
 			listen_port: DEFAULT_LISTEN_PORT,
 			shell: String::new(),
 			history_days: crate::core::history::DEFAULT_DAYS,
-			transfer_dir: String::new(),
 			current_user: first_user.clone(),
 			users: vec![UserEntry {
 				name: first_user,

@@ -1,0 +1,238 @@
+// 原生 js，沒有建置步驟。
+// Phone side of `uuu` and `ddd`: when you type one in the shell, the PC sends a short-lived token and
+// this bar appears. `uuu` lets you pick files on the phone and uploads them to the shell's folder,
+// `ddd` downloads what you named. The page never sees a path, only the token.
+// 手機端的 `uuu` 與 `ddd`：在 shell 輸入其中一個，電腦會送來短時效的 token，這條列就會出現。
+// `uuu` 讓你在手機選檔案並上傳到 shell 所在的資料夾，`ddd` 下載你指定的東西。頁面看不到路徑，只拿到 token。
+"use strict";
+
+// Wrapped in a function so its names never clash with remote.js, which shares the page scope.
+// 包在函式裡，名稱才不會跟共用頁面範圍的 remote.js 衝突。
+(function () {
+	// Two languages only. 只有兩種語系。
+	let TRANSFER_TEXT = {
+		pick: "Choose files to save in",
+		choose: "Choose files",
+		ready: "Ready to download:",
+		zip: "(zip)",
+		download: "Download",
+		close: "Close",
+		sending: "Uploading",
+		saved: "Saved",
+		as: "as",
+		errors: {
+			bad_filename: "That file name is not allowed.",
+			not_found: "Not found in the shell's folder.",
+			exists: "That name is already taken.",
+			not_dir: "The shell's folder is not available.",
+			too_big: "The file is too big (2 GB at most).",
+			expired: "This request expired. Type the command again.",
+			wrong_kind: "This request does not fit that action.",
+			io: "The PC could not do that.",
+			network: "Connection problem. Try again.",
+		},
+	};
+	if (navigator.language.toLowerCase().startsWith("zh")) {
+		TRANSFER_TEXT = {
+			pick: "選擇要存到這個資料夾的檔案：",
+			choose: "選擇檔案",
+			ready: "可以下載：",
+			zip: "（zip）",
+			download: "下載",
+			close: "關閉",
+			sending: "上傳中",
+			saved: "已存",
+			as: "存成",
+			errors: {
+				bad_filename: "這個檔名不能用。",
+				not_found: "在 shell 所在的資料夾找不到。",
+				exists: "這個名稱已經有了。",
+				not_dir: "shell 所在的資料夾無法使用。",
+				too_big: "檔案太大（最多 2 GB）。",
+				expired: "這個請求已過期，請再輸入一次指令。",
+				wrong_kind: "這個請求不能做這個動作。",
+				io: "電腦端沒辦法完成。",
+				network: "連線有問題，請再試一次。",
+			},
+		};
+	}
+
+	// Icons come from Lucide (ISC license). Only these fixed strings reach innerHTML, text from the PC
+	// is always put in with textContent.
+	// 圖示來自 Lucide（ISC 授權）。只有這些固定字串會進 innerHTML，電腦傳來的文字一律用 textContent。
+	const ICONS = {
+		upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+		download:
+			'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+		x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+	};
+
+	const bar = document.getElementById("transfer");
+	const textEl = document.getElementById("transfer-text");
+	const progress = document.getElementById("transfer-progress");
+	const action = document.getElementById("transfer-action");
+	const closeButton = document.getElementById("transfer-close");
+	const picker = document.getElementById("transfer-picker");
+
+	// The offer on screen: { kind: "u" | "d", token }. 畫面上的邀請
+	let current = null;
+
+	function icon(name) {
+		const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+		svg.setAttribute("viewBox", "0 0 24 24");
+		svg.setAttribute("width", "20");
+		svg.setAttribute("height", "20");
+		svg.setAttribute("fill", "none");
+		svg.setAttribute("stroke", "currentColor");
+		svg.setAttribute("stroke-width", "2");
+		svg.setAttribute("stroke-linecap", "round");
+		svg.setAttribute("stroke-linejoin", "round");
+		svg.setAttribute("aria-hidden", "true");
+		svg.innerHTML = ICONS[name];
+		return svg;
+	}
+
+	// JSON text to an object, {} when it is not JSON. JSON 文字轉物件，不是 JSON 就回 {}。
+	function parseJson(text) {
+		try {
+			return JSON.parse(text);
+		} catch {
+			return {};
+		}
+	}
+
+	function say(text) {
+		textEl.textContent = text;
+		bar.hidden = false;
+	}
+	function sayError(code) {
+		say(TRANSFER_TEXT.errors[code] || TRANSFER_TEXT.errors.io);
+	}
+	function setAction(iconName, label) {
+		action.replaceChildren(icon(iconName), document.createTextNode(label));
+		action.hidden = false;
+	}
+	function hide() {
+		bar.hidden = true;
+		progress.hidden = true;
+		current = null;
+	}
+
+	// A key press or tap just before the offer lets the browser open a file picker or start a download
+	// by itself. Without it the button is there for the user to tap.
+	// 邀請前剛好有按鍵或點擊時，瀏覽器才讓頁面自己開檔案選擇器或開始下載。沒有的話，就由使用者點按鈕。
+	function hasGesture() {
+		return Boolean(navigator.userActivation && navigator.userActivation.isActive);
+	}
+
+	function startDownload(token) {
+		const link = document.createElement("a");
+		link.href = `/api/download?token=${encodeURIComponent(token)}`;
+		link.download = "";
+		document.body.append(link);
+		link.click();
+		link.remove();
+	}
+
+	// Upload one file with progress. XMLHttpRequest, because fetch cannot report upload progress.
+	// 上傳一個檔案並顯示進度。用 XMLHttpRequest，因為 fetch 拿不到上傳進度。
+	function sendOne(file, token) {
+		return new Promise((resolve) => {
+			const request = new XMLHttpRequest();
+			const query = new URLSearchParams({ token: token, name: file.name });
+			request.open("POST", `/api/upload?${query}`);
+			request.setRequestHeader("x-pocket7erm", "1");
+			request.upload.addEventListener("progress", (event) => {
+				if (event.lengthComputable) {
+					progress.value = event.loaded;
+					progress.max = event.total;
+				}
+			});
+			request.addEventListener("load", () => {
+				const data = parseJson(request.responseText);
+				if (request.status === 200) {
+					if (data.name && data.name !== file.name) {
+						say(
+							`${TRANSFER_TEXT.saved}: ${file.name} ${TRANSFER_TEXT.as} ${data.name}`,
+						);
+					} else {
+						say(`${TRANSFER_TEXT.saved}: ${file.name}`);
+					}
+				} else {
+					sayError(data.error || "io");
+				}
+				resolve();
+			});
+			request.addEventListener("error", () => {
+				sayError("network");
+				resolve();
+			});
+			say(`${TRANSFER_TEXT.sending}: ${file.name}`);
+			progress.hidden = false;
+			progress.value = 0;
+			request.send(file);
+		});
+	}
+
+	async function uploadAll(files, token) {
+		for (const file of files) {
+			await sendOne(file, token);
+		}
+		progress.hidden = true;
+	}
+
+	action.addEventListener("click", () => {
+		if (!current) {
+			return;
+		}
+		if (current.kind === "u") {
+			picker.click();
+		} else {
+			startDownload(current.token);
+		}
+	});
+	closeButton.addEventListener("click", hide);
+	closeButton.replaceChildren(icon("x"));
+	closeButton.setAttribute("aria-label", TRANSFER_TEXT.close);
+	picker.addEventListener("change", () => {
+		const chosen = Array.from(picker.files);
+		picker.value = "";
+		if (current && current.kind === "u") {
+			uploadAll(chosen, current.token);
+		}
+	});
+
+	// An offer from the PC: { k: "u" | "d" | "e", t: token, n: name or error code, z: zip }.
+	// 電腦送來的邀請：{ k: "u" | "d" | "e", t: token, n: 名稱或錯誤代碼, z: 是否為 zip }。
+	window.PocketTransfer = {
+		offer: (text) => {
+			const offer = parseJson(text);
+			if (offer.k === "e") {
+				current = null;
+				action.hidden = true;
+				progress.hidden = true;
+				sayError(offer.n);
+				return;
+			}
+			progress.hidden = true;
+			if (offer.k === "u") {
+				current = { kind: "u", token: offer.t };
+				say(`${TRANSFER_TEXT.pick} ${offer.n}`);
+				setAction("upload", TRANSFER_TEXT.choose);
+				if (hasGesture()) {
+					picker.click();
+				}
+			} else if (offer.k === "d") {
+				current = { kind: "d", token: offer.t };
+				say(`${TRANSFER_TEXT.ready} ${offer.n}`);
+				if (offer.z) {
+					say(`${TRANSFER_TEXT.ready} ${offer.n} ${TRANSFER_TEXT.zip}`);
+				}
+				setAction("download", TRANSFER_TEXT.download);
+				if (hasGesture()) {
+					startDownload(offer.t);
+				}
+			}
+		},
+	};
+})();

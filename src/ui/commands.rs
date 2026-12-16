@@ -115,9 +115,16 @@ fn now_seconds() -> i64 {
 fn launch_with_history(ctx: &AppCtx, shell: &str, user: &str) -> Result<terminal::Launch, String> {
 	let days: u32 = lock(&ctx.config).history_days;
 	let files = crate::history::prepare(&history_dir(ctx), user, days, now_seconds());
+	// Scripts for `uuu` and `ddd` live next to the config file. 給 `uuu` 與 `ddd` 的腳本放在設定檔旁邊。
+	let bin_dir: PathBuf = ctx
+		.config_path
+		.parent()
+		.map(|dir| dir.join("bin"))
+		.unwrap_or_else(|| PathBuf::from("bin"));
 	Ok(
 		terminal::launch_for(shell, user, &platform::current_user(), cfg!(windows))?
-			.with_history(files.as_ref()),
+			.with_history(files.as_ref())
+			.with_transfer(crate::transfer::Hook::new(&bin_dir)),
 	)
 }
 
@@ -407,6 +414,7 @@ pub fn terminal_open(
 	cols: u16,
 	rows: u16,
 	on_data: Channel<Vec<u8>>,
+	on_transfer: Channel<String>,
 ) -> Result<u32, String> {
 	let shell: String = terminal::pick_shell(&lock(&ctx.config).shell);
 	let launch = launch_with_history(&ctx, &shell, &user)?;
@@ -416,6 +424,18 @@ pub fn terminal_open(
 		return Ok(shared.id);
 	}
 	let id: u32 = shared.id;
+	// Offers made by `uuu` and `ddd`, only when they were typed in this window.
+	// `uuu` 與 `ddd` 產生的邀請，只有在這個視窗輸入的才收。
+	let mut offers = shared.offers();
+	tauri::async_runtime::spawn(async move {
+		while let Ok(offered) = offers.recv().await {
+			if offered.source == crate::hub::Source::Desktop
+				&& on_transfer.send(offered.json).is_err()
+			{
+				return;
+			}
+		}
+	});
 	tauri::async_runtime::spawn(async move {
 		loop {
 			match receiver.recv().await {
@@ -433,10 +453,52 @@ pub fn terminal_open(
 	Ok(id)
 }
 
+/// Do a `uuu` or `ddd` in this window: `uuu` opens File Explorer to pick files and copies them into the
+/// shell's folder, `ddd` shows the item in File Explorer. Needs the token from the offer, never a path.
+/// 在這個視窗執行 `uuu` 或 `ddd`：`uuu` 開檔案總管選檔案並複製進 shell 所在的資料夾，`ddd` 在檔案總管顯示該項目。
+/// 要用邀請裡的 token，不接受路徑。
+#[tauri::command]
+pub async fn transfer_run(
+	ctx: State<'_, AppCtx>,
+	token: String,
+) -> Result<serde_json::Value, String> {
+	use crate::transfer::{Request, copy_into};
+	let request = ctx
+		.hub
+		.transfers
+		.get(&token)
+		.ok_or_else(|| "expired".to_string())?;
+	match request {
+		Request::Upload { dir } => {
+			let picked = rfd::AsyncFileDialog::new().pick_files().await;
+			let Some(files) = picked else {
+				return Ok(serde_json::json!({ "saved": [] }));
+			};
+			let sources: Vec<PathBuf> =
+				files.iter().map(|file| file.path().to_path_buf()).collect();
+			tauri::async_runtime::spawn_blocking(move || {
+				let mut saved: Vec<String> = Vec::new();
+				for source in sources {
+					saved.push(copy_into(&dir, &source).map_err(|error| error.code().to_string())?);
+				}
+				Ok(serde_json::json!({ "saved": saved }))
+			})
+			.await
+			.map_err(|error| error.to_string())?
+		}
+		Request::Download { items } => {
+			if let Some(first) = items.first() {
+				platform::reveal(first);
+			}
+			Ok(serde_json::json!({ "shown": true }))
+		}
+	}
+}
+
 #[tauri::command]
 pub fn terminal_write(ctx: State<'_, AppCtx>, id: u32, data: String) -> Result<(), String> {
 	let shell = ctx.hub.by_id(id).ok_or_else(|| "no_terminal".to_string())?;
-	shell.write_input(data.as_bytes())
+	shell.write_input(data.as_bytes(), crate::hub::Source::Desktop)
 }
 
 #[tauri::command]
@@ -505,30 +567,6 @@ pub async fn remote_set(app: AppHandle, enabled: bool) -> Result<RemoteView, Str
 	.map_err(|error| error.to_string())?
 }
 
-/// Open the file transfer folder from the setting (empty = default). None, with a log line, when
-/// it cannot be made: the terminal still works, only the file routes answer 503.
-/// 依設定開啟檔案傳輸資料夾（留空用預設）。建不起來回 None 並寫日誌：終端機照常用，只有檔案路由回 503。
-fn open_transfer_folder(setting: &str) -> Option<crate::files::Sandbox> {
-	let home: Option<String> = if cfg!(windows) {
-		std::env::var("USERPROFILE").ok()
-	} else {
-		std::env::var("HOME").ok()
-	};
-	let folder: Option<std::path::PathBuf> = if setting.trim().is_empty() {
-		crate::files::default_dir(home)
-	} else {
-		Some(std::path::PathBuf::from(setting.trim()))
-	};
-	let folder = folder?;
-	match crate::files::Sandbox::open(&folder) {
-		Ok(sandbox) => Some(sandbox),
-		Err(error) => {
-			warn!("file transfer folder unavailable: {}", error.code());
-			None
-		}
-	}
-}
-
 fn remote_start(ctx: &AppCtx) -> Result<(), String> {
 	if lock(&ctx.remote).is_some() {
 		return Ok(());
@@ -560,14 +598,12 @@ fn remote_start(ctx: &AppCtx) -> Result<(), String> {
 	let shell: String = terminal::pick_shell(&lock(&ctx.config).shell);
 	let user: String = platform::default_user();
 	let launch = launch_with_history(ctx, &shell, &user)?;
-	let files = open_transfer_folder(&lock(&ctx.config).transfer_dir);
 	let remote_ctx = Arc::new(crate::ui::remote::RemoteCtx {
 		hub: Arc::clone(&ctx.hub),
 		owner,
 		host: identity.dns_name.clone(),
 		user,
 		launch,
-		files,
 	});
 	// Port 0: the system picks a free port, and it only listens on 127.0.0.1.
 	// 埠號 0：由系統挑空的埠，且只聽 127.0.0.1。

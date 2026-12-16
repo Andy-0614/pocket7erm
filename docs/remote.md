@@ -15,9 +15,10 @@ Use your phone to run a shell on your PC, like a simple SSH. It needs Tailscale 
 
 Files:
 
-- Tap the folder button at the top right of the phone page to browse, upload, download, make folders, rename and delete.
-- It only reaches one folder on the PC: `Downloads/pocket7erm` in your home folder. Change it with `transfer_dir` in the config file (restart the app after changing it).
+- In the shell, type `uuu` to upload. A bar appears on the phone, tap **Choose files**, pick files from the phone, and they are saved in the folder the shell is in.
+- Type `ddd <file or folder>` to download. A bar appears with a **Download** button. A folder, or several items, come as one zip.
 - A taken name is never overwritten, the upload becomes `name (1).ext`. One upload can be 2 GB at most.
+- If the page does not open the picker or start the download by itself, tap the button in the bar. Browsers only allow that right after a tap or a key press.
 
 Safety:
 
@@ -46,9 +47,10 @@ Does Tailscale on the phone affect my other apps?
 
 檔案：
 
-- 點手機頁面右上角的資料夾按鈕，可瀏覽、上傳、下載、建資料夾、改名、刪除。
-- 只能碰電腦上的一個資料夾：家目錄的 `Downloads/pocket7erm`。想換位置，改設定檔的 `transfer_dir`（改完要重新啟動程式）。
+- 在 shell 輸入 `uuu` 上傳。手機會出現一條列，點「選擇檔案」，從手機挑檔案，就存進 shell 所在的資料夾。
+- 輸入 `ddd <檔案或資料夾>` 下載。手機會出現一條列，有「下載」按鈕。資料夾或多個項目會打成一個 zip。
 - 名稱被占用不會覆蓋，上傳的檔案會變成 `名稱 (1).副檔名`。單次上傳最大 2 GB。
+- 如果頁面沒有自己開選擇器或開始下載，就點列上的按鈕。瀏覽器只在剛點擊或按鍵之後才允許自動開啟。
 
 安全：
 

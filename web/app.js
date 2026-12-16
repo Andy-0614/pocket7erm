@@ -79,6 +79,16 @@ const I18N = {
 			"Windows 不能開其他帳號的終端機。請用該帳號登入 Windows 後再執行 pocket7erm",
 		err_too_many_shells: "同時開的終端機太多了，請先關掉幾個",
 		err_generic: "發生錯誤：{code}",
+		err_bad_filename: "這個檔名不能用",
+		err_not_found: "在目前資料夾找不到",
+		err_exists: "這個名稱已經有了",
+		err_not_dir: "目前的資料夾無法使用",
+		err_too_big: "檔案太大",
+		err_expired: "這個請求已過期，請再輸入一次指令",
+		err_io: "電腦沒辦法完成",
+		transfer_saved: "已存到目前資料夾：{names}",
+		transfer_none: "沒有選任何檔案",
+		transfer_shown: "已在檔案總管顯示：{name}",
 	},
 	en: {
 		app_title: "pocket7erm",
@@ -156,6 +166,16 @@ const I18N = {
 			"Windows cannot open a terminal for another account. Sign in to Windows as that account and run pocket7erm there",
 		err_too_many_shells: "Too many terminals are open. Close a few first",
 		err_generic: "Something went wrong: {code}",
+		err_bad_filename: "That file name is not allowed",
+		err_not_found: "Not found in the current folder",
+		err_exists: "That name is already taken",
+		err_not_dir: "The current folder is not available",
+		err_too_big: "The file is too big",
+		err_expired: "This request expired. Type the command again",
+		err_io: "The computer could not do that",
+		transfer_saved: "Saved in the current folder: {names}",
+		transfer_none: "No file was chosen",
+		transfer_shown: "Shown in the file manager: {name}",
 	},
 };
 
@@ -697,6 +717,10 @@ function createSession(name) {
 		}
 		term.write(bytes);
 	};
+	const offers = new Channel();
+	offers.onmessage = (text) => {
+		handleOffer(session, text);
+	};
 	// The shell runs as the selected user, which is this session's user.
 	// shell 以選中的使用者身分執行，也就是這個 session 的使用者。
 	invoke("terminal_open", {
@@ -704,6 +728,7 @@ function createSession(name) {
 		cols: term.cols,
 		rows: term.rows,
 		onData: channel,
+		onTransfer: offers,
 	})
 		.then((id) => {
 			session.id = id;
@@ -753,6 +778,43 @@ function pasteClipboard(session) {
 			}
 		})
 		.catch(() => {});
+}
+
+/** One line of feedback in the terminal itself, dimmed, so the window needs no extra bar. */
+/** 在終端機裡顯示一行淡色回饋，視窗不需要額外的列。 */
+function note(session, text) {
+	session.term.write("\r\n\u001b[2m" + text + "\u001b[0m\r\n");
+}
+
+/**
+ * An offer from `uuu` or `ddd` typed in this window. Here the file manager is the PC's own: `uuu`
+ * opens it to pick files that are copied into the shell's folder, `ddd` shows the item in it.
+ * 在這個視窗輸入 `uuu` 或 `ddd` 的邀請。這裡的檔案總管就是電腦自己的：`uuu` 開它來選檔案，
+ * 複製進 shell 所在的資料夾；`ddd` 在裡面顯示該項目。
+ */
+async function handleOffer(session, text) {
+	let offer;
+	try {
+		offer = JSON.parse(text);
+	} catch {
+		return;
+	}
+	if (offer.k === "e") {
+		note(session, messageFor(offer.n));
+		return;
+	}
+	try {
+		const result = await invoke("transfer_run", { token: offer.t });
+		if (offer.k === "d") {
+			note(session, t("transfer_shown", { name: offer.n }));
+		} else if (result.saved.length === 0) {
+			note(session, t("transfer_none"));
+		} else {
+			note(session, t("transfer_saved", { names: result.saved.join(", ") }));
+		}
+	} catch (error) {
+		note(session, messageFor(error));
+	}
 }
 
 /** Close one user's shell for good (user removed, or the shell ended). */

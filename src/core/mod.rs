@@ -4,7 +4,6 @@
 
 pub mod autostart;
 pub mod config;
-pub mod files;
 pub mod forwarder;
 pub mod history;
 pub mod hub;
@@ -14,4 +13,5 @@ pub mod remote_auth;
 pub mod state;
 pub mod tailscale;
 pub mod terminal;
+pub mod transfer;
 pub mod unix_history;

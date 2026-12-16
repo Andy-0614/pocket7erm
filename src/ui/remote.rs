@@ -8,6 +8,7 @@
 
 use std::collections::HashMap;
 use std::io;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::Router;
@@ -22,10 +23,13 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::broadcast::error::RecvError;
 use tracing::{info, warn};
 
-use crate::files::{FileError, MAX_UPLOAD_BYTES, Sandbox};
-use crate::hub::{Hub, Shared};
+use crate::hub::{Hub, Shared, Source};
 use crate::remote_auth::{self, OwnerHash};
 use crate::terminal::Launch;
+use crate::transfer::{
+	MAX_UPLOAD_BYTES, Request, TransferError, download_name, is_single_file, upload_target,
+	write_zip,
+};
 
 /// Everything the handlers need. 處理函數需要的所有東西
 pub struct RemoteCtx {
@@ -36,16 +40,13 @@ pub struct RemoteCtx {
 	/// Which user's shell the phone attaches to. 手機接上哪個使用者的 shell
 	pub user: String,
 	pub launch: Launch,
-	/// The one folder the phone may reach. None when it cannot be created: file routes answer 503.
-	/// 手機唯一能碰的資料夾。建不起來時為 None：檔案路由回 503。
-	pub files: Option<Sandbox>,
 }
 
 const PAGE: &str = include_str!("../../web/remote.html");
 const REMOTE_JS: &str = include_str!("../../web/remote.js");
 const XTERM_JS: &str = include_str!("../../web/vendor/xterm.js");
 const XTERM_CSS: &str = include_str!("../../web/vendor/xterm.css");
-const FILES_JS: &str = include_str!("../../web/files.js");
+const TRANSFER_JS: &str = include_str!("../../web/transfer.js");
 const EXTRAS_JS: &str = include_str!("../../web/term_extras.js");
 const FAVICON: &str = include_str!("../../web/favicon.svg");
 const MONO_FONT: &[u8] = include_bytes!("../../web/vendor/fonts/AnnotationMono-VF.ttf");
@@ -56,7 +57,10 @@ pub fn router(ctx: Arc<RemoteCtx>) -> Router {
 	Router::new()
 		.route("/", get(page))
 		.route("/remote.js", get(|| asset(REMOTE_JS, "text/javascript")))
-		.route("/files.js", get(|| asset(FILES_JS, "text/javascript")))
+		.route(
+			"/transfer.js",
+			get(|| asset(TRANSFER_JS, "text/javascript")),
+		)
 		.route("/xterm.js", get(|| asset(XTERM_JS, "text/javascript")))
 		.route(
 			"/term_extras.js",
@@ -67,12 +71,8 @@ pub fn router(ctx: Arc<RemoteCtx>) -> Router {
 		.route("/fonts/AnnotationMono-VF.ttf", get(|| font(MONO_FONT)))
 		.route("/fonts/jf-openhuninn-2.1.ttf", get(|| font(CJK_FONT)))
 		.route("/ws", get(socket))
-		.route("/api/files", get(files_list))
-		.route("/api/download", get(files_download))
-		.route("/api/upload", post(files_upload))
-		.route("/api/mkdir", post(files_mkdir))
-		.route("/api/rename", post(files_rename))
-		.route("/api/rm", post(files_remove))
+		.route("/api/download", get(download))
+		.route("/api/upload", post(upload))
 		.with_state(ctx)
 }
 
@@ -171,15 +171,18 @@ async fn socket(
 }
 
 // ---- File transfer routes. 檔案傳輸路由 ----
-// Same owner and Host checks as everything else. Changing routes (POST) also need the page's own
-// Origin and a custom header, so another website cannot make the phone's browser delete files.
-// 與其他路由相同的擁有者與 Host 檢查。會改東西的路由（POST）另外要有本頁自己的 Origin 與自訂標頭，
-// 別的網站才不能叫手機的瀏覽器去刪檔案。
+// A screen never names a path. It only holds a token that the hub made when the shell ran `uuu`
+// or `ddd`. Same owner and Host checks as everything else. Uploading (POST) also needs the page's
+// own Origin and a custom header, so another website cannot make the owner's browser upload.
+// 畫面從不指定路徑，只拿著中樞在 shell 執行 `uuu` 或 `ddd` 時發的 token。與其他路由相同的擁有者與 Host 檢查。
+// 上傳（POST）另外要有本頁自己的 Origin 與自訂標頭，別的網站才不能叫擁有者的瀏覽器上傳。
 
-/// Header the page adds to every changing request. 頁面在每個會改東西的請求上加的標頭
+/// Header the page adds to every upload. 頁面在每次上傳加的標頭
 const WRITE_HEADER: &str = "x-pocket7erm";
 /// Read size of a download. 下載時每次讀的大小
 const CHUNK_BYTES: usize = 64 * 1024;
+/// Size of one piece of a zip stream. zip 串流每一塊的大小
+const ZIP_CHUNK_BYTES: usize = 64 * 1024;
 
 /// JSON answer with a status. 帶狀態碼的 JSON 回應
 fn json_reply(status: StatusCode, value: &serde_json::Value) -> Response {
@@ -193,19 +196,19 @@ fn json_reply(status: StatusCode, value: &serde_json::Value) -> Response {
 	)
 }
 
-/// Status code for a refused file operation. 被拒絕的檔案操作對應的狀態碼
-fn error_status(error: &FileError) -> StatusCode {
+/// Status code for a refused transfer step. 被拒絕的傳檔步驟對應的狀態碼
+fn error_status(error: &TransferError) -> StatusCode {
 	match error {
-		FileError::BadPath | FileError::NotDir | FileError::IsDir => StatusCode::BAD_REQUEST,
-		FileError::NotFound => StatusCode::NOT_FOUND,
-		FileError::Exists | FileError::NotEmpty => StatusCode::CONFLICT,
-		FileError::TooBig => StatusCode::PAYLOAD_TOO_LARGE,
-		FileError::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
+		TransferError::BadName | TransferError::NotDir => StatusCode::BAD_REQUEST,
+		TransferError::NotFound => StatusCode::NOT_FOUND,
+		TransferError::Exists => StatusCode::CONFLICT,
+		TransferError::TooBig => StatusCode::PAYLOAD_TOO_LARGE,
+		TransferError::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
 	}
 }
 
-fn error_reply(error: &FileError) -> Response {
-	if let FileError::Io(detail) = error {
+fn error_reply(error: &TransferError) -> Response {
+	if let TransferError::Io(detail) = error {
 		warn!("file transfer failed: {detail}");
 	}
 	json_reply(
@@ -214,54 +217,23 @@ fn error_reply(error: &FileError) -> Response {
 	)
 }
 
-/// Owner check, then the folder. Err is the response to send back.
-/// 先驗擁有者，再取資料夾。Err 是要回傳的回應。
-fn files_gate<'a>(ctx: &'a RemoteCtx, headers: &HeaderMap) -> Result<&'a Sandbox, Response> {
+/// The request behind a token, or the answer to send when the caller or the token is not good.
+/// token 對應的請求；呼叫者或 token 不行時，回傳要送出的回應。
+fn request_for(
+	ctx: &RemoteCtx,
+	headers: &HeaderMap,
+	query: &HashMap<String, String>,
+) -> Result<Request, Response> {
 	if let Some(refused) = deny(ctx, headers) {
 		return Err(secured(refused));
 	}
-	match &ctx.files {
-		Some(sandbox) => Ok(sandbox),
-		None => Err(json_reply(
-			StatusCode::SERVICE_UNAVAILABLE,
-			&serde_json::json!({ "error": "unavailable" }),
-		)),
-	}
-}
-
-/// Same as `files_gate`, plus the extra checks for a request that changes something.
-/// 與 `files_gate` 相同，再加上會改東西的請求要多做的檢查。
-fn write_gate<'a>(ctx: &'a RemoteCtx, headers: &HeaderMap) -> Result<&'a Sandbox, Response> {
-	let sandbox: &Sandbox = files_gate(ctx, headers)?;
-	let origin = headers
-		.get(header::ORIGIN)
-		.and_then(|value| value.to_str().ok())
-		.unwrap_or("");
-	if !remote_auth::origin_allowed(origin, &ctx.host) || !headers.contains_key(WRITE_HEADER) {
-		warn!("file change refused: bad origin or missing header");
-		return Err(secured(
-			(StatusCode::FORBIDDEN, "forbidden").into_response(),
-		));
-	}
-	Ok(sandbox)
-}
-
-fn query_value<'a>(query: &'a HashMap<String, String>, key: &str) -> &'a str {
-	query.get(key).map_or("", String::as_str)
-}
-
-async fn files_list(
-	State(ctx): State<Arc<RemoteCtx>>,
-	headers: HeaderMap,
-	Query(query): Query<HashMap<String, String>>,
-) -> Response {
-	let listed =
-		files_gate(&ctx, &headers).map(|sandbox| sandbox.list(query_value(&query, "path")));
-	match listed {
-		Err(refused) => refused,
-		Ok(Err(error)) => error_reply(&error),
-		Ok(Ok(entries)) => json_reply(StatusCode::OK, &serde_json::json!({ "entries": entries })),
-	}
+	let token: &str = query.get("token").map_or("", String::as_str);
+	ctx.hub.transfers.get(token).ok_or_else(|| {
+		json_reply(
+			StatusCode::NOT_FOUND,
+			&serde_json::json!({ "error": "expired" }),
+		)
+	})
 }
 
 /// Percent-encode for the `filename*` form of Content-Disposition. 把檔名做百分比編碼，給 `filename*` 用
@@ -281,7 +253,7 @@ fn percent_encode(text: &str) -> String {
 fn attachment(name: &str) -> String {
 	let mut plain = String::new();
 	for character in name.chars() {
-		if character.is_ascii() {
+		if character.is_ascii() && character != '"' && character != '\\' {
 			plain.push(character);
 		} else {
 			plain.push('_');
@@ -293,28 +265,42 @@ fn attachment(name: &str) -> String {
 	)
 }
 
-async fn files_download(
-	State(ctx): State<Arc<RemoteCtx>>,
-	headers: HeaderMap,
-	Query(query): Query<HashMap<String, String>>,
-) -> Response {
-	let found =
-		files_gate(&ctx, &headers).map(|sandbox| sandbox.download(query_value(&query, "path")));
-	let (path, size) = match found {
-		Err(refused) => return refused,
-		Ok(Err(error)) => return error_reply(&error),
-		Ok(Ok(found)) => found,
-	};
-	let file = match tokio::fs::File::open(&path).await {
-		Ok(file) => file,
-		Err(error) => return error_reply(&FileError::from(error)),
-	};
-	let name: String = path
-		.file_name()
-		.and_then(|value| value.to_str())
-		.unwrap_or("download")
-		.to_string();
-	let stream = futures_util::stream::unfold(file, |mut file| async move {
+/// A `Write` that hands its bytes to a stream, so a zip can be sent while it is still being made.
+/// 把寫入的位元組交給串流的 `Write`，zip 還在產生時就能邊做邊送。
+struct ChannelWriter(tokio::sync::mpsc::Sender<Result<Bytes, io::Error>>);
+
+impl io::Write for ChannelWriter {
+	fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+		self.0
+			.blocking_send(Ok(Bytes::copy_from_slice(buffer)))
+			.map_err(|_| io::Error::from(io::ErrorKind::BrokenPipe))?;
+		Ok(buffer.len())
+	}
+
+	fn flush(&mut self) -> io::Result<()> {
+		Ok(())
+	}
+}
+
+/// A whole zip as a streaming response body. 整份 zip 變成串流的回應內容
+fn zip_body(items: Vec<PathBuf>) -> Body {
+	let (sender, receiver) = tokio::sync::mpsc::channel::<Result<Bytes, io::Error>>(8);
+	tokio::task::spawn_blocking(move || {
+		let out = io::BufWriter::with_capacity(ZIP_CHUNK_BYTES, ChannelWriter(sender.clone()));
+		if let Err(error) = write_zip(&items, out) {
+			warn!("zip download stopped: {error}");
+			let _ = sender.blocking_send(Err(error));
+		}
+	});
+	Body::from_stream(futures_util::stream::unfold(
+		receiver,
+		|mut receiver| async move { receiver.recv().await.map(|item| (item, receiver)) },
+	))
+}
+
+/// One file as a streaming response body. 單一檔案變成串流的回應內容
+fn file_body(file: tokio::fs::File) -> Body {
+	Body::from_stream(futures_util::stream::unfold(file, |mut file| async move {
 		let mut buffer: Vec<u8> = vec![0; CHUNK_BYTES];
 		match file.read(&mut buffer).await {
 			Ok(0) => None,
@@ -324,23 +310,61 @@ async fn files_download(
 			}
 			Err(error) => Some((Err(error), file)),
 		}
-	});
-	let mut response: Response = Response::new(Body::from_stream(stream));
-	let out = response.headers_mut();
-	out.insert(
-		header::CONTENT_TYPE,
-		HeaderValue::from_static("application/octet-stream"),
-	);
-	out.insert(header::CONTENT_LENGTH, HeaderValue::from(size));
+	}))
+}
+
+async fn download(
+	State(ctx): State<Arc<RemoteCtx>>,
+	headers: HeaderMap,
+	Query(query): Query<HashMap<String, String>>,
+) -> Response {
+	let items: Vec<PathBuf> = match request_for(&ctx, &headers, &query) {
+		Ok(Request::Download { items }) => items,
+		Ok(Request::Upload { .. }) => {
+			return json_reply(
+				StatusCode::BAD_REQUEST,
+				&serde_json::json!({ "error": "wrong_kind" }),
+			);
+		}
+		Err(refused) => return refused,
+	};
+	let name: String = download_name(&items);
+	let mut response: Response = if is_single_file(&items) {
+		let file = match tokio::fs::File::open(&items[0]).await {
+			Ok(file) => file,
+			Err(error) => return error_reply(&TransferError::from(error)),
+		};
+		let size: Option<u64> = file.metadata().await.ok().map(|info| info.len());
+		let mut response = Response::new(file_body(file));
+		if let Some(size) = size {
+			response
+				.headers_mut()
+				.insert(header::CONTENT_LENGTH, HeaderValue::from(size));
+		}
+		response.headers_mut().insert(
+			header::CONTENT_TYPE,
+			HeaderValue::from_static("application/octet-stream"),
+		);
+		response
+	} else {
+		let mut response = Response::new(zip_body(items));
+		response.headers_mut().insert(
+			header::CONTENT_TYPE,
+			HeaderValue::from_static("application/zip"),
+		);
+		response
+	};
 	if let Ok(value) = HeaderValue::from_str(&attachment(&name)) {
-		out.insert(header::CONTENT_DISPOSITION, value);
+		response
+			.headers_mut()
+			.insert(header::CONTENT_DISPOSITION, value);
 	}
 	secured(response)
 }
 
 /// Write the body into the temporary file. Err when it is too big or the connection broke.
 /// 把請求內容寫進暫存檔。太大或連線中斷就回 Err。
-async fn save_body(body: Body, part: &std::path::Path) -> Result<(), FileError> {
+async fn save_body(body: Body, part: &std::path::Path) -> Result<(), TransferError> {
 	let mut file = tokio::fs::OpenOptions::new()
 		.write(true)
 		.create_new(true)
@@ -349,10 +373,10 @@ async fn save_body(body: Body, part: &std::path::Path) -> Result<(), FileError> 
 	let mut stream = body.into_data_stream();
 	let mut written: u64 = 0;
 	while let Some(chunk) = stream.next().await {
-		let chunk = chunk.map_err(|error| FileError::Io(error.to_string()))?;
+		let chunk = chunk.map_err(|error| TransferError::Io(error.to_string()))?;
 		written += chunk.len() as u64;
 		if written > MAX_UPLOAD_BYTES {
-			return Err(FileError::TooBig);
+			return Err(TransferError::TooBig);
 		}
 		file.write_all(&chunk).await?;
 	}
@@ -360,95 +384,61 @@ async fn save_body(body: Body, part: &std::path::Path) -> Result<(), FileError> 
 	Ok(())
 }
 
-async fn files_upload(
+async fn upload(
 	State(ctx): State<Arc<RemoteCtx>>,
 	headers: HeaderMap,
 	Query(query): Query<HashMap<String, String>>,
 	body: Body,
 ) -> Response {
-	let sandbox: &Sandbox = match write_gate(&ctx, &headers) {
-		Ok(sandbox) => sandbox,
+	let dir: PathBuf = match request_for(&ctx, &headers, &query) {
+		Ok(Request::Upload { dir }) => dir,
+		Ok(Request::Download { .. }) => {
+			return json_reply(
+				StatusCode::BAD_REQUEST,
+				&serde_json::json!({ "error": "wrong_kind" }),
+			);
+		}
 		Err(refused) => return refused,
 	};
+	let origin = headers
+		.get(header::ORIGIN)
+		.and_then(|value| value.to_str().ok())
+		.unwrap_or("");
+	if !remote_auth::origin_allowed(origin, &ctx.host) || !headers.contains_key(WRITE_HEADER) {
+		warn!("upload refused: bad origin or missing header");
+		return secured((StatusCode::FORBIDDEN, "forbidden").into_response());
+	}
 	let announced: u64 = headers
 		.get(header::CONTENT_LENGTH)
 		.and_then(|value| value.to_str().ok())
 		.and_then(|text| text.parse().ok())
 		.unwrap_or(0);
 	if announced > MAX_UPLOAD_BYTES {
-		return error_reply(&FileError::TooBig);
+		return error_reply(&TransferError::TooBig);
 	}
-	let (target, part) =
-		match sandbox.upload_target(query_value(&query, "path"), query_value(&query, "name")) {
-			Ok(found) => found,
-			Err(error) => return error_reply(&error),
-		};
+	let name: &str = query.get("name").map_or("", String::as_str);
+	let (target, part) = match upload_target(&dir, name) {
+		Ok(found) => found,
+		Err(error) => return error_reply(&error),
+	};
 	// A leftover temporary file from a broken upload is safe to replace.
 	// 中斷的上傳留下的暫存檔可以直接換掉。
 	let _ = tokio::fs::remove_file(&part).await;
-	let saved: Result<(), FileError> = save_body(body, &part).await;
-	if let Err(error) = saved {
+	if let Err(error) = save_body(body, &part).await {
 		let _ = tokio::fs::remove_file(&part).await;
 		return error_reply(&error);
 	}
 	if let Err(error) = tokio::fs::rename(&part, &target).await {
 		let _ = tokio::fs::remove_file(&part).await;
-		return error_reply(&FileError::from(error));
+		return error_reply(&TransferError::from(error));
 	}
-	let name: String = target
+	let saved: String = target
 		.file_name()
 		.and_then(|value| value.to_str())
 		.unwrap_or("")
 		.to_string();
 	info!("file received");
-	json_reply(StatusCode::OK, &serde_json::json!({ "name": name }))
-}
-
-/// Run one folder-changing operation behind the write checks and answer with its result.
-/// 在寫入檢查之後執行一個會改動資料夾的操作，並回報結果。
-fn change_reply(
-	ctx: &RemoteCtx,
-	headers: &HeaderMap,
-	run: impl FnOnce(&Sandbox) -> Result<(), FileError>,
-) -> Response {
-	let sandbox: &Sandbox = match write_gate(ctx, headers) {
-		Ok(sandbox) => sandbox,
-		Err(refused) => return refused,
-	};
-	match run(sandbox) {
-		Ok(()) => json_reply(StatusCode::OK, &serde_json::json!({})),
-		Err(error) => error_reply(&error),
-	}
-}
-
-async fn files_mkdir(
-	State(ctx): State<Arc<RemoteCtx>>,
-	headers: HeaderMap,
-	Query(query): Query<HashMap<String, String>>,
-) -> Response {
-	change_reply(&ctx, &headers, |sandbox| {
-		sandbox.make_dir(query_value(&query, "path"))
-	})
-}
-
-async fn files_rename(
-	State(ctx): State<Arc<RemoteCtx>>,
-	headers: HeaderMap,
-	Query(query): Query<HashMap<String, String>>,
-) -> Response {
-	change_reply(&ctx, &headers, |sandbox| {
-		sandbox.rename(query_value(&query, "path"), query_value(&query, "to"))
-	})
-}
-
-async fn files_remove(
-	State(ctx): State<Arc<RemoteCtx>>,
-	headers: HeaderMap,
-	Query(query): Query<HashMap<String, String>>,
-) -> Response {
-	change_reply(&ctx, &headers, |sandbox| {
-		sandbox.remove(query_value(&query, "path"))
-	})
+	json_reply(StatusCode::OK, &serde_json::json!({ "name": saved }))
 }
 
 /// Join the browser and the shared shell. Output goes out as binary, input comes in as text.
@@ -469,6 +459,7 @@ async fn bridge(ctx: Arc<RemoteCtx>, mut socket: WebSocket) {
 	};
 	info!("remote connected");
 	let (history, mut receiver) = shell.attach();
+	let mut offers = shell.offers();
 	let mut shown_size = shell.size();
 	if socket.send(size_message(shown_size)).await.is_err() {
 		return;
@@ -506,6 +497,16 @@ async fn bridge(ctx: Arc<RemoteCtx>, mut socket: WebSocket) {
 				Err(RecvError::Lagged(_)) => continue,
 				Err(RecvError::Closed) => return,
 			},
+			offered = offers.recv() => {
+				// Only the screen that typed `uuu` or `ddd` gets the offer: "t<json>".
+				// 只有輸入 `uuu` 或 `ddd` 的那個畫面會收到邀請："t<json>"。
+				if let Ok(offered) = offered
+					&& offered.source == Source::Remote
+					&& socket.send(Message::Text(format!("t{}", offered.json).into())).await.is_err()
+				{
+					return;
+				}
+			}
 			incoming = socket.recv() => match incoming {
 				Some(Ok(Message::Text(text))) => {
 					// "p<time>" is a latency ping: echo it back unchanged. "p<時間>" 是延遲測量，原樣回傳。
@@ -527,7 +528,7 @@ async fn bridge(ctx: Arc<RemoteCtx>, mut socket: WebSocket) {
 
 fn handle_text(shell: &Shared, text: &str) {
 	if let Some(keys) = text.strip_prefix('i') {
-		let _ = shell.write_input(keys.as_bytes());
+		let _ = shell.write_input(keys.as_bytes(), Source::Remote);
 	}
 }
 
@@ -562,24 +563,7 @@ mod tests {
 	}
 
 	async fn start() -> u16 {
-		start_with(None).await
-	}
-
-	async fn start_with(files: Option<Sandbox>) -> u16 {
-		let ctx = Arc::new(RemoteCtx {
-			hub: Arc::new(Hub::new()),
-			owner: remote_auth::hash_owner("owner@example.com").expect("hash"),
-			host: "pc.tail1234.ts.net".to_string(),
-			user: "andy".to_string(),
-			launch: Launch::plain("none"),
-			files,
-		});
-		let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
-		let port = listener.local_addr().expect("addr").port();
-		tokio::spawn(async move {
-			let _ = axum::serve(listener, router(ctx)).await;
-		});
-		port
+		start_with_hub().await.0
 	}
 
 	/// Send one request with a body and return the whole answer as text.
@@ -652,49 +636,78 @@ mod tests {
 		]
 	}
 
+	/// Start a server and keep a handle to its token registry. 啟動伺服器，並留著它的 token 登記簿。
+	async fn start_with_hub() -> (u16, Arc<Hub>) {
+		let hub = Arc::new(Hub::new());
+		let ctx = Arc::new(RemoteCtx {
+			hub: Arc::clone(&hub),
+			owner: remote_auth::hash_owner("owner@example.com").expect("hash"),
+			host: HOST.to_string(),
+			user: "andy".to_string(),
+			launch: Launch::plain("none"),
+		});
+		let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+		let port = listener.local_addr().expect("addr").port();
+		tokio::spawn(async move {
+			let _ = axum::serve(listener, router(ctx)).await;
+		});
+		(port, hub)
+	}
+
+	fn temp_dir(tag: &str) -> PathBuf {
+		let dir =
+			std::env::temp_dir().join(format!("pocket7erm-http-{}-{tag}", std::process::id()));
+		let _ = std::fs::remove_dir_all(&dir);
+		std::fs::create_dir_all(&dir).expect("make dir");
+		dir
+	}
+
 	#[tokio::test]
-	async fn files_work_for_the_owner_and_stay_inside_the_folder() {
-		let folder = std::env::temp_dir().join(format!("pocket7erm-http-{}", std::process::id()));
-		let _ = std::fs::remove_dir_all(&folder);
-		let port = start_with(Some(Sandbox::open(&folder).expect("open"))).await;
+	async fn upload_saves_into_the_shell_folder_and_never_overwrites() {
+		let dir = temp_dir("up");
+		let (port, hub) = start_with_hub().await;
+		let offer = hub
+			.transfers
+			.offer(Request::Upload { dir: dir.clone() })
+			.expect("offer");
+		let page = owner_page();
+		let url = format!("/api/upload?token={}&name=%E5%A0%B1%E5%91%8A.txt", offer.t);
+
+		let first = send(port, "POST", &url, &page, b"hello").await;
+		assert!(first.starts_with("HTTP/1.1 200"), "{first}");
+		let second = send(port, "POST", &url, &page, b"second").await;
+		assert!(second.contains("報告 (1).txt"), "{second}");
+		assert_eq!(std::fs::read(dir.join("報告.txt")).expect("read"), b"hello");
+		assert_eq!(
+			std::fs::read(dir.join("報告 (1).txt")).expect("read"),
+			b"second"
+		);
+
+		for bad in ["..%2Fx", "a%2Fb", "con", "x.p7part"] {
+			let url = format!("/api/upload?token={}&name={bad}", offer.t);
+			let answer = send(port, "POST", &url, &page, b"x").await;
+			assert!(answer.starts_with("HTTP/1.1 400"), "{bad}: {answer}");
+		}
+		let _ = std::fs::remove_dir_all(&dir);
+	}
+
+	#[tokio::test]
+	async fn download_sends_a_file_or_a_zip() {
+		let dir = temp_dir("down");
+		std::fs::write(dir.join("報告.txt"), b"hello").expect("write");
+		std::fs::create_dir_all(dir.join("proj")).expect("mkdir");
+		std::fs::write(dir.join("proj/a.txt"), b"inside").expect("write");
+		let (port, hub) = start_with_hub().await;
 		let page = owner_page();
 
-		let made = send(port, "POST", "/api/mkdir?path=docs", &page, b"").await;
-		assert!(made.starts_with("HTTP/1.1 200"), "{made}");
-		let up = send(
-			port,
-			"POST",
-			"/api/upload?path=docs&name=%E5%A0%B1%E5%91%8A.txt",
-			&page,
-			b"hello",
-		)
-		.await;
-		assert!(up.starts_with("HTTP/1.1 200"), "{up}");
-		let again = send(
-			port,
-			"POST",
-			"/api/upload?path=docs&name=%E5%A0%B1%E5%91%8A.txt",
-			&page,
-			b"second",
-		)
-		.await;
-		assert!(again.contains("報告 (1).txt"), "{again}");
-
-		let list = send(port, "GET", "/api/files?path=docs", &page, b"").await;
-		assert!(
-			list.contains("報告.txt") && list.contains("報告 (1).txt"),
-			"{list}"
-		);
-		assert!(!list.contains(".p7part"), "{list}");
-
-		let got = send(
-			port,
-			"GET",
-			"/api/download?path=docs/%E5%A0%B1%E5%91%8A.txt",
-			&page,
-			b"",
-		)
-		.await;
+		let one = hub
+			.transfers
+			.offer(Request::Download {
+				items: vec![dir.join("報告.txt")],
+			})
+			.expect("offer");
+		let url = format!("/api/download?token={}", one.t);
+		let got = send(port, "GET", &url, &page, b"").await;
 		assert!(got.starts_with("HTTP/1.1 200"), "{got}");
 		assert!(got.ends_with("hello"), "{got}");
 		assert!(
@@ -702,47 +715,57 @@ mod tests {
 			"{got}"
 		);
 
-		let renamed = send(port, "POST", "/api/rename?path=docs/a&to=b", &page, b"").await;
-		assert!(renamed.starts_with("HTTP/1.1 404"), "{renamed}");
-		let removed = send(
-			port,
-			"POST",
-			"/api/rm?path=docs/%E5%A0%B1%E5%91%8A.txt",
-			&page,
-			b"",
-		)
-		.await;
-		assert!(removed.starts_with("HTTP/1.1 200"), "{removed}");
-
-		for escape in ["../x", "docs/../../x", "C%3A/Windows", "..%5Cx"] {
-			let read = send(
-				port,
-				"GET",
-				&format!("/api/download?path={escape}"),
-				&page,
-				b"",
-			)
-			.await;
-			assert!(read.starts_with("HTTP/1.1 400"), "{escape}: {read}");
-			let write = send(
-				port,
-				"POST",
-				&format!("/api/upload?path={escape}&name=a"),
-				&page,
-				b"x",
-			)
-			.await;
-			assert!(write.starts_with("HTTP/1.1 400"), "{escape}: {write}");
-		}
-		let _ = std::fs::remove_dir_all(&folder);
+		let folder = hub
+			.transfers
+			.offer(Request::Download {
+				items: vec![dir.join("proj")],
+			})
+			.expect("offer");
+		let url = format!("/api/download?token={}", folder.t);
+		let zipped = send(port, "GET", &url, &page, b"").await;
+		assert!(zipped.starts_with("HTTP/1.1 200"), "{zipped}");
+		assert!(
+			zipped.to_lowercase().contains("application/zip"),
+			"{zipped}"
+		);
+		assert!(zipped.contains("proj.zip"), "{zipped}");
+		assert!(zipped.contains("proj/a.txt"), "the zip lists its files");
+		let _ = std::fs::remove_dir_all(&dir);
 	}
 
 	#[tokio::test]
-	async fn file_routes_refuse_strangers_and_foreign_pages() {
-		let folder =
-			std::env::temp_dir().join(format!("pocket7erm-http-deny-{}", std::process::id()));
-		let _ = std::fs::remove_dir_all(&folder);
-		let port = start_with(Some(Sandbox::open(&folder).expect("open"))).await;
+	async fn a_token_is_not_a_path_and_the_wrong_kind_is_refused() {
+		let dir = temp_dir("kind");
+		let (port, hub) = start_with_hub().await;
+		let page = owner_page();
+		let up = hub
+			.transfers
+			.offer(Request::Upload { dir: dir.clone() })
+			.expect("offer");
+		// An upload token cannot download, and a made-up token or a path is nothing.
+		// 上傳的 token 不能拿來下載，編出來的 token 或路徑什麼都不是。
+		let url = format!("/api/download?token={}", up.t);
+		let wrong = send(port, "GET", &url, &page, b"").await;
+		assert!(wrong.starts_with("HTTP/1.1 400"), "{wrong}");
+		for fake in ["", "nope", "../../etc/passwd", "C%3A%2FWindows"] {
+			let url = format!("/api/download?token={fake}");
+			let answer = send(port, "GET", &url, &page, b"").await;
+			assert!(answer.starts_with("HTTP/1.1 404"), "{fake}: {answer}");
+		}
+		let none = send(port, "GET", "/api/download?path=/etc/passwd", &page, b"").await;
+		assert!(none.starts_with("HTTP/1.1 404"), "{none}");
+		let _ = std::fs::remove_dir_all(&dir);
+	}
+
+	#[tokio::test]
+	async fn transfer_routes_refuse_strangers_and_foreign_pages() {
+		let dir = temp_dir("deny");
+		let (port, hub) = start_with_hub().await;
+		let up = hub
+			.transfers
+			.offer(Request::Upload { dir: dir.clone() })
+			.expect("offer");
+		let url = format!("/api/upload?token={}&name=a.txt", up.t);
 
 		let stranger = [
 			("Host", HOST),
@@ -750,9 +773,7 @@ mod tests {
 			("Origin", "https://pc.tail1234.ts.net"),
 			("x-pocket7erm", "1"),
 		];
-		let denied = send(port, "GET", "/api/files", &stranger, b"").await;
-		assert!(denied.starts_with("HTTP/1.1 403"), "{denied}");
-		let denied = send(port, "POST", "/api/mkdir?path=x", &stranger, b"").await;
+		let denied = send(port, "POST", &url, &stranger, b"x").await;
 		assert!(denied.starts_with("HTTP/1.1 403"), "{denied}");
 
 		// The owner's browser, but another website drives it: wrong Origin, or no custom header.
@@ -763,24 +784,16 @@ mod tests {
 			("Origin", "https://evil.example.com"),
 			("x-pocket7erm", "1"),
 		];
-		let blocked = send(port, "POST", "/api/mkdir?path=x", &foreign, b"").await;
+		let blocked = send(port, "POST", &url, &foreign, b"x").await;
 		assert!(blocked.starts_with("HTTP/1.1 403"), "{blocked}");
 		let no_header = [
 			("Host", HOST),
 			("Tailscale-User-Login", "owner@example.com"),
 			("Origin", "https://pc.tail1234.ts.net"),
 		];
-		let blocked = send(port, "POST", "/api/rm?path=x", &no_header, b"").await;
+		let blocked = send(port, "POST", &url, &no_header, b"x").await;
 		assert!(blocked.starts_with("HTTP/1.1 403"), "{blocked}");
-		assert!(!folder.join("x").exists());
-		let _ = std::fs::remove_dir_all(&folder);
-	}
-
-	#[tokio::test]
-	async fn file_routes_answer_503_without_a_folder() {
-		let port = start().await;
-		let page = owner_page();
-		let answer = send(port, "GET", "/api/files", &page, b"").await;
-		assert!(answer.starts_with("HTTP/1.1 503"), "{answer}");
+		assert!(!dir.join("a.txt").exists());
+		let _ = std::fs::remove_dir_all(&dir);
 	}
 }

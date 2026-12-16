@@ -12,12 +12,13 @@
 - Every response sends CSP, HSTS, `no-store`, `nosniff`, `X-Frame-Options: DENY` and `no-referrer`.
 - Remote access is off at every start. Turning it off stops `tailscale serve`, and stops Tailscale too if this app started it.
 - Command history never stores lines that look like secrets.
-- File transfer is fenced into one folder. Every name is checked (no `..`, `\\`, `:`, reserved Windows names), then the real location on disk is checked again, so links and junctions cannot lead out. Deleting only removes files and empty folders. Uploads never overwrite, are written to a temporary file first, and stop at 2 GB.
-- Routes that change files also need the page's own Origin and a custom header, so another website cannot make the owner's browser upload or delete.
+- File transfer by `uuu` and `ddd` never takes a path from a screen. The commands print a private message with a secret code made for that shell (kept only in memory and in that shell's environment). The app checks the code, removes the message from the output, and hands the screen a 128-bit random token that works for 10 minutes. Only the shell decides which folder and which files a token stands for.
+- A token only works for the kind of request it was made for, and every route behind it still needs the owner identity and the right Host. Uploading also needs the page's own Origin and a custom header, so another website cannot make the owner's browser upload.
+- Uploaded file names must be one plain name (no `..`, `/`, `\\`, `:`, no reserved Windows names). Uploads never overwrite, are written to a temporary file first, and stop at 2 GB. Links are left out of zips.
 
 ### What this does not protect against
 
-Remote access gives a full shell, and full control of the transfer folder. Anyone who controls the Tailscale account that owns this PC, or any device signed in to it, can run any command on the PC. Use your own account, turn on two-step verification, and turn Remote off when you do not need it.
+Remote access gives a full shell, which includes moving any file the account can reach. Anyone who controls the Tailscale account that owns this PC, or any device signed in to it, can run any command on the PC. Use your own account, turn on two-step verification, and turn Remote off when you do not need it.
 
 ### Report a problem
 
@@ -33,12 +34,13 @@ Please open a private report with GitHub's **Report a vulnerability** button on 
 - 每個回應都送 CSP、HSTS、`no-store`、`nosniff`、`X-Frame-Options: DENY`、`no-referrer`。
 - 每次啟動遠端都是關的。關閉時會停掉 `tailscale serve`，若 Tailscale 是本程式啟動的，也一併停掉。
 - 指令紀錄不會存看起來像密碼的行。
-- 檔案傳輸關在一個資料夾裡。每個名稱都會檢查（不能有 `..`、`\\`、`:`、Windows 保留名稱），再用硬碟上的真實位置檢查一次，所以連結與 junction 通不到外面。刪除只能刪檔案與空資料夾。上傳不會覆蓋、先寫到暫存檔、單檔上限 2 GB。
-- 會改動檔案的路由還要帶本頁自己的 Origin 與自訂標頭，別的網站無法叫擁有者的瀏覽器上傳或刪除。
+- `uuu` 與 `ddd` 傳檔時，畫面從不提供路徑。指令印出一段私有訊息，帶只屬於那個 shell 的暗號（只存在記憶體與那個 shell 的環境變數）。程式檢查暗號、把訊息從輸出拿掉，再給畫面一個 128 位元隨機 token，10 分鐘有效。token 代表哪個資料夾、哪些檔案，只由 shell 決定。
+- token 只能用在它被發出時的那一種請求，後面每個路由仍要擁有者身分與正確的 Host。上傳還要帶本頁自己的 Origin 與自訂標頭，別的網站無法叫擁有者的瀏覽器上傳。
+- 上傳的檔名必須是單純的一個名稱（不能有 `..`、`/`、`\\`、`:`，也不能是 Windows 保留名稱）。上傳不會覆蓋、先寫到暫存檔、單檔上限 2 GB。zip 不收連結。
 
 ### 無法防範的事
 
-遠端給的是完整的 shell，也能完全控制傳輸資料夾。能控制這台電腦所屬 Tailscale 帳號的人，或任何登入該帳號的裝置，都能在電腦上執行任何指令。請用自己的帳號、開啟兩步驟驗證，不需要時關掉遠端。
+遠端給的是完整的 shell，也就能搬動這個帳號碰得到的任何檔案。能控制這台電腦所屬 Tailscale 帳號的人，或任何登入該帳號的裝置，都能在電腦上執行任何指令。請用自己的帳號、開啟兩步驟驗證，不需要時關掉遠端。
 
 ### 回報問題
 

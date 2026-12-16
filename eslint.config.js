@@ -10,7 +10,7 @@ export default [
 		files: ["web/**/*.js"],
 		languageOptions: {
 			sourceType: "script",
-			globals: { ...globals.browser, Terminal: "readonly", FitAddon: "readonly", TermExtras: "readonly" },
+			globals: { ...globals.browser, Terminal: "readonly", FitAddon: "readonly", TermExtras: "readonly", PocketTransfer: "readonly" },
 		},
 		rules: {
 			// Basic syntax only (andy-lint-format-types rule 3). / 只用基本語法（規則 3）。

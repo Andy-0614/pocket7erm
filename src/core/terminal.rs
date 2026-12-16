@@ -11,6 +11,7 @@ use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system}
 use tokio::sync::mpsc;
 
 use crate::history::HistoryFiles;
+use crate::transfer::{Hook, NONCE_VAR, powershell_commands};
 use crate::unix_history::unix_history_env;
 
 /// 一個執行中的 shell。物件被丟掉時，子程序一併結束。
@@ -53,6 +54,16 @@ impl Session {
 		// Applied last, so the history version of PROMPT_COMMAND wins. 最後才套，所以帶紀錄的 PROMPT_COMMAND 會勝出。
 		for (key, value) in &launch.env {
 			command.env(key, value);
+		}
+		if let Some(hook) = &launch.transfer {
+			command.env(NONCE_VAR, &hook.nonce);
+			let mut dirs: Vec<PathBuf> = vec![hook.bin_dir.clone()];
+			if let Some(old) = std::env::var_os("PATH") {
+				dirs.extend(std::env::split_paths(&old));
+			}
+			if let Ok(joined) = std::env::join_paths(dirs) {
+				command.env("PATH", joined);
+			}
 		}
 		if let Some(dir) = &launch.cwd {
 			command.cwd(dir);
@@ -142,6 +153,8 @@ pub struct Launch {
 	pub cwd: Option<PathBuf>,
 	/// Extra environment variables for the shell (bash and zsh history). 給 shell 的額外環境變數（bash、zsh 的指令紀錄）。
 	pub env: Vec<(String, String)>,
+	/// Secret code and script folder that give the shell `uuu` and `ddd`. 讓 shell 有 `uuu` 與 `ddd` 的暗號與腳本資料夾。
+	pub transfer: Option<Hook>,
 }
 
 impl Launch {
@@ -152,7 +165,24 @@ impl Launch {
 			args: cwd_report_args(shell),
 			cwd: home_dir(),
 			env: Vec::new(),
+			transfer: None,
 		}
+	}
+
+	/// Give the shell the `uuu` and `ddd` commands. Call it after `with_history`, which rebuilds the
+	/// PowerShell startup script. PowerShell gets them as functions, bash and zsh find the scripts in PATH.
+	/// 讓 shell 有 `uuu` 與 `ddd` 指令。要在 `with_history` 之後呼叫，因為它會重建 PowerShell 的啟動腳本。
+	/// PowerShell 用函式取得，bash 與 zsh 從 PATH 找到腳本。
+	pub fn with_transfer(mut self, hook: Option<Hook>) -> Launch {
+		if let Some(hook) = &hook
+			&& self.args.iter().any(|arg| arg == "-Command")
+			&& let Some(script) = self.args.last_mut()
+		{
+			script.push(' ');
+			script.push_str(&powershell_commands(&hook.nonce));
+		}
+		self.transfer = hook;
+		self
 	}
 
 	/// Remember typed commands in these files (PowerShell, bash, zsh). None means remember nothing.
@@ -315,6 +345,7 @@ pub fn launch_for(
 		args: vec!["-".to_string(), target.to_string()],
 		cwd: None,
 		env: Vec::new(),
+		transfer: None,
 	})
 }
 

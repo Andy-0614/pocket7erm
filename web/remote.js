@@ -155,6 +155,11 @@ socket.addEventListener("message", (event) => {
 			applySize(event.data.slice(1));
 			return;
 		}
+		if (event.data.startsWith("t")) {
+			// Offer from `uuu` or `ddd`. 來自 `uuu` 或 `ddd` 的邀請
+			PocketTransfer.offer(event.data.slice(1));
+			return;
+		}
 		// "x" = the shell ended. "x" 代表 shell 結束
 		bar.textContent = TEXT.ended;
 		finishLoading();
