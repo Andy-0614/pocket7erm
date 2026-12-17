@@ -3,8 +3,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security problem / 資安問題
-    url: https://github.com/andy-product/pocket7erm/security/advisories/new
+    url: https://github.com/andy0614-product/pocket7erm/security/advisories/new
     about: Report it privately here, not in a public issue. 請在這裡私下回報，不要開公開 issue。
   - name: Question / 提問
-    url: https://github.com/andy-product/pocket7erm/discussions
+    url: https://github.com/andy0614-product/pocket7erm/discussions
     about: Ask how to use it in Discussions. 使用上的問題請到 Discussions。
